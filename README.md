@@ -1,0 +1,42 @@
+# Korean Security MCP
+
+국내 정보보안 실무 용어로 국가법령정보센터의 검토 대상 조문을 찾는 로컬 stdio 서버입니다. Python 3.12 이상과 uv를 사용합니다. 별도 DB나 모델이 필요 없습니다.
+
+## 실행
+
+```sh
+uv sync --locked
+uv run --locked pytest -q
+uv run --locked server.py
+```
+
+마지막 명령은 표준 입력에서 MCP 요청을 기다립니다. MCP 클라이언트 설정에서 아래 경로를 실제 저장소 절대경로로 바꾸세요.
+
+```json
+{
+  "mcpServers": {
+    "korean-security": {
+      "command": "uv",
+      "args": ["--directory", "/path/to/korean-security-mcp", "run", "--locked", "--no-dev", "server.py"]
+    }
+  }
+}
+```
+
+## 도구
+
+| 도구 | 예시 입력 | 결과 |
+|---|---|---|
+| search_security_law | 개보법 | 개인정보 보호법, 정보통신망법, 위치정보법 중 일치하는 법률 |
+| search_regulation | 로그 보관 | 개인정보의 안전성 확보조치 기준 링크 |
+| find_legal_basis | 모바일 앱 접근권한 | 접근권한 동의와 개인위치정보 수집 등 관련 조문 후보 |
+| get_article | 정보통신망법, 제22조의2 | 공식 링크. LAW_OC 설정 시 본문 조회 시도 |
+| check_amendments | 개인정보 보호법 | LAW_OC 필요. 연혁 검색 첫 100건에서 정식 명칭 일치 항목 추출 |
+
+처음에는 “find_legal_basis로 접속기록 보관 관련 법률과 고시를 나눠 보여줘”라고 요청해 보세요. 검색은 로컬 키워드 사전 범위로 한정됩니다. 빈 결과는 의무가 없다는 뜻이 아닙니다. 적용 대상, 예외, 시행일과 최신 원문을 직접 확인하세요.
+
+## 출처와 제한
+
+[앱 접근권한](https://law.go.kr/lsLinkCommonInfo.do?chrClsCd=010202&lsJoLnkSeq=1028660793) · [개인위치정보 수집](https://www.law.go.kr/LSW/lsLinkCommonInfo.do?chrClsCd=010202&lsJoLnkSeq=1029559615) · [안전조치의무](https://www.law.go.kr/lsLinkCommonInfo.do?chrClsCd=010202&lsJoLnkSeq=1035328875) · [접속기록 고시](https://www.law.go.kr/LSW/admRulSideInfoP.do?admRulSeq=2100000281400&chrClsCd=010201&dashNo=&docCls=jo&joBrNo=00&joNo=0008&urlMode=admRulScJoRltInfoR)
+
+실시간 기능은 실험 단계입니다. [법제처 조문 조회](https://open.law.go.kr/LSO/openApi/guideResult.do?htmlName=lsNwJoListGuide) 및 [연혁 조회](https://open.law.go.kr/LSO/openApi/guideResult.do?htmlName=lsHstListGuide)의 인증값은 서버 프로세스 환경변수 LAW_OC로만 전달하세요. 이때 법제처로 인증값과 조회 대상 식별 정보가 전송됩니다. 공포일과 시행일은 다를 수 있습니다. 모의 XML 테스트 결과만으로 현행 조문이라고 판단하지 마세요.

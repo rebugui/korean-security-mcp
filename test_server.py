@@ -1,0 +1,59 @@
+import asyncio
+import sys
+from urllib.parse import unquote
+
+import httpx
+import pytest
+from mcp import ClientSession, StdioServerParameters
+from mcp.client.stdio import stdio_client
+
+import server as s
+
+
+@pytest.fixture(autouse=True)
+def offline(monkeypatch):
+    monkeypatch.delenv("LAW_OC", raising=False)
+
+
+def test_search():
+    assert s.search_security_law("개보법")[0]["title"] == s.PRIVACY
+    assert s.search_regulation("로그 보관")[0]["title"] == s.RULE
+    assert not s.search_security_law(" ")
+    assert not s.find_legal_basis("미등록 주제")
+    assert len(s.find_legal_basis("접속 기록")) == 2
+    assert "제22조의2" in unquote(s.get_article("통신망법", "22조의2")["url"])
+    with pytest.raises(ValueError):
+        s.check_amendments("개보법")
+
+
+@pytest.mark.parametrize("bad", ["제0조", "제1조의123", "제5조 제1항", "22조/"])
+def test_invalid(bad):
+    with pytest.raises(ValueError):
+        s.get_article("망법", bad)
+
+
+def test_live_mock(monkeypatch):
+    monkeypatch.setenv("LAW_OC", "fake")
+    def mock(url, params, timeout):
+        if params["target"] == "lawjosub":
+            assert params["JO"] == "002202"
+            data = f"<법령><법령명_한글>{s.NETWORK}</법령명_한글><조문단위><조문번호>22</조문번호><조문가지번호>2</조문가지번호><조문내용>예시</조문내용><항><항내용>본문</항내용></항></조문단위></법령>"
+        else:
+            data = f"<LawSearch><law><법령명한글>{s.NETWORK}</법령명한글><법령ID>123</법령ID><공포일자>20260101</공포일자></law></LawSearch>"
+        return httpx.Response(200, content=data.encode(), request=httpx.Request("GET", url))
+    monkeypatch.setattr(s.httpx, "get", mock)
+    assert s.get_article("망법", "제22조의2")["text"] == "예시\n본문"
+    assert s.check_amendments("망법")["history"][0]["공포일자"] == "20260101"
+    with pytest.raises(ValueError):
+        s.get_article("개보법", "제29조")
+
+
+def test_stdio():
+    async def run():
+        params = StdioServerParameters(command=sys.executable, args=["server.py"])
+        async with stdio_client(params) as (r, w), ClientSession(r, w) as client:
+            await client.initialize()
+            assert len((await client.list_tools()).tools) == 5
+            res = await client.call_tool("find_legal_basis", {"topic": "모바일"})
+            assert not res.isError and "제22조의2" in str(res.content)
+    asyncio.run(run())

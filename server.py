@@ -1,0 +1,139 @@
+"""한국 정보보안 법령 탐색용 로컬 MCP."""
+import logging
+import os
+import re
+from urllib.parse import quote
+from xml.etree import ElementTree as ET
+
+import httpx
+from mcp.server.fastmcp import FastMCP
+
+mcp = FastMCP("korean-security-mcp")
+# 법제처 OC가 URL에 들어가므로 요청 로그를 남기지 않는다.
+logging.getLogger("httpx").setLevel(logging.WARNING)
+
+PRIVACY = "개인정보 보호법"
+NETWORK = "정보통신망 이용촉진 및 정보보호 등에 관한 법률"
+LOCATION = "위치정보의 보호 및 이용 등에 관한 법률"
+RULE = "개인정보의 안전성 확보조치 기준"
+LAWS = {
+    PRIVACY: ["개보법", "개인정보보호법", "PIPA", "안전조치", "접속기록"],
+    NETWORK: ["정보통신망법", "통신망법", "망법", "모바일", "앱 권한", "접근권한"],
+    LOCATION: ["위치정보법", "개인위치정보", "모바일", "GPS"],
+}
+RULES = {RULE: ["안전조치", "접속기록", "로그 보관", "안전성 확보조치"]}
+TOPICS = [
+    (["앱 권한", "앱 접근", "접근권한", "모바일", "카메라 권한"], NETWORK, "22조의2", "접근권한에 대한 동의"),
+    (["위치정보", "위치 수집", "GPS", "모바일"], LOCATION, "18조", "개인위치정보의 수집"),
+    (["안전조치", "접속기록", "로그 보관", "안전성 확보"], PRIVACY, "29조", "안전조치의무"),
+    (["접속기록", "로그 보관"], RULE, "8조", "접속기록의 보관 및 점검"),
+]
+
+
+def norm(s):
+    return "".join(s.casefold().split())
+
+
+def ref(title, article=""):
+    kind = "행정규칙" if title in RULES else "법령"
+    path = f"/{kind}/{norm(title)}" + (f"/제{article}" if article else "")
+    return dict(title=title, kind=kind, article=f"제{article}" if article else "",
+                url="https://www.law.go.kr" + quote(path), status="참고 링크 · 시행일 및 적용 여부 원문 확인")
+
+
+def search(query, catalog):
+    q = norm(query)
+    return [ref(t) for t, aliases in catalog.items()
+            if q and any(q in norm(a) or norm(a) in q for a in [t, *aliases])]
+
+
+def resolve(name):
+    for title, aliases in LAWS.items():
+        if norm(name) in map(norm, [title, *aliases[:1]]):
+            return title
+    if norm(name) in ("망법", "통신망법"):
+        return NETWORK
+    raise ValueError("search_security_law 결과의 정식 법령명을 사용하세요.")
+
+
+@mcp.tool()
+def search_security_law(query: str) -> list[dict]:
+    """국내 정보보안 법률을 이름·약칭·주제어로 로컬 검색한다."""
+    return search(query, LAWS)
+
+
+@mcp.tool()
+def search_regulation(query: str) -> list[dict]:
+    """개인정보 안전성 관련 고시의 공식 링크를 찾는다."""
+    return search(query, RULES)
+
+
+@mcp.tool()
+def find_legal_basis(topic: str) -> list[dict]:
+    """실무 용어에 연결된 검토 후보 조문을 반환한다. 적용 여부를 판정하지 않는다."""
+    return [dict(ref(t, a), subject=s) for keys, t, a, s in TOPICS
+            if any(norm(k) in norm(topic) for k in keys)]
+
+
+def request(endpoint, target, **params):
+    key = os.environ.get("LAW_OC")
+    if not key:
+        raise ValueError("법제처 실시간 조회에는 LAW_OC가 필요합니다.")
+    try:
+        res = httpx.get("https://www.law.go.kr/DRF/" + endpoint + ".do",
+                        params=dict(OC=key, target=target, type="XML", **params), timeout=10)
+        res.raise_for_status()
+        root = ET.fromstring(res.content)
+        if root.tag.lower() in ("html", "error") or root.find(".//resultMsg") is not None and root.findtext(".//resultCode") != "00":
+            raise ValueError
+        return root
+    except (httpx.HTTPError, ET.ParseError, ValueError):
+        raise ValueError("법제처 응답 확인 실패. 인증 및 서비스 상태를 확인하세요.") from None
+
+
+def matches(title, target):
+    root = request("lawSearch", target, query=title, display=100, sort="ddes")
+    return [node for node in root if norm(node.findtext("법령명한글") or node.findtext("법령명_한글") or "") == norm(title)]
+
+
+@mcp.tool()
+def get_article(law: str, article: str) -> dict:
+    """법률 조문 링크를 제공하고 LAW_OC가 있으면 공포일 기준 원문을 조회한다. 예: 정보통신망법, 제22조의2."""
+    title = resolve(law)
+    m = re.fullmatch(r"제?([1-9][0-9]{0,3})조(?:의([1-9][0-9]?))?", norm(article))
+    if not m:
+        raise ValueError("제29조 또는 제22조의2 형식으로 입력하세요.")
+    number, sub = map(int, m.groups("0"))
+    result = ref(title, f"{number}조" + (f"의{sub}" if sub else ""))
+    if not os.environ.get("LAW_OC"):
+        return result
+    ids = {row.findtext("법령ID") for row in matches(title, "law")}
+    if len(ids) != 1 or not all(ids):
+        raise ValueError("단일 법령 ID를 확인할 수 없습니다.")
+    root = request("lawService", "lawjosub", ID=ids.pop(), JO=f"{number:04}{sub:02}")
+    if norm(root.findtext(".//법령명_한글", "")) != norm(title):
+        raise ValueError("법령명 확인 실패")
+    for unit in root.iter("조문단위"):
+        if (int(unit.findtext("조문번호") or 0), int(unit.findtext("조문가지번호") or 0)) != (number, sub):
+            continue
+        lines = [e.text.strip() for e in unit.iter() if e.tag in ("조문내용","항내용","호내용","목내용") and e.text]
+        if lines:
+            result.update(text="\n".join(lines), effective=unit.findtext("조문시행일자") or root.findtext(".//시행일자"),
+                          status="공포일 기준 조회 · 시행일과 적용 여부 원문 확인")
+            return result
+    raise ValueError("요청한 조문 본문 확인 실패")
+
+
+@mcp.tool()
+def check_amendments(law: str) -> dict:
+    """LAW_OC로 공포일 내림차순 검색 첫 100건에서 명칭이 일치하는 법령 연혁을 추린다."""
+    title = resolve(law)
+    rows = matches(title, "lsHistory")
+    if not rows:
+        raise ValueError("연혁 미확인. 개정 없음으로 해석하지 마세요.")
+    return dict(ref(title), history=[{k: row.findtext(k) for k in
+                ("공포일자", "시행일자", "제개정구분명", "법령일련번호")} for row in rows])
+
+
+if __name__ == "__main__":
+    mcp.run(transport="stdio")
