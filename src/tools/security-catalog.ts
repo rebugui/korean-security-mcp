@@ -21,6 +21,17 @@ export const references = {
     },
     "subject": "개인위치정보의 수집"
   },
+  "locationUse": {
+    "title": "위치정보의 보호 및 이용 등에 관한 법률",
+    "kind": "법령",
+    "scope": "위치기반서비스사업자의 이용 또는 지정된 제3자 제공. 동의 범위와 제공사실 통보를 구분해 확인",
+    "article": "제19조",
+    "guide": {
+      "title": "위치정보법 해설서(2022.6) · 제19조",
+      "url": "https://www.kmcc.go.kr/download.do?fileSeq=53868#page=110"
+    },
+    "subject": "개인위치정보의 이용 또는 제공"
+  },
   "privacy": {
     "title": "개인정보 보호법",
     "kind": "법령",

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs"
 import { expect, test } from "vitest"
 import { matchBasis } from "../src/tools/security-basis.js"
 
-const principal = ["permission", "location", "privacy", "logs"]
+const principal = ["permission", "location", "locationUse", "privacy", "logs"]
 const labels: Record<string, string[]> = {
   A: ["permission"], G: ["location"], P: ["privacy"], PR: ["privacy", "logs"], X: [],
 }
@@ -15,7 +15,7 @@ test.each(oldCases)("%s · %s", (label, question) => {
 
 test.each([
   ["개보법 시행령 제30조", ["privacyDecree"]],
-  ["위치정보법 제19조의 GPS 수집은?", []],
+  ["위치정보법 제19조의 GPS 수집은?", ["locationUse"]],
   ["망법 제22조의2제1항", ["permission"]],
   ["개인정보 보호법 제29조와 제30조", []],
   ["직원이 본인 계정으로 회원 정보를 조회한 기록", ["privacy", "privacyDecree", "logs"]],
@@ -37,8 +37,8 @@ test.each([
   ["망법 제 22 조의 2 를 설명해 주세요.", ["permission"]],
   ["「정보통신망법」 제22조의2 제1항을 알려주세요.", ["permission"]],
   ["개인정보 보호법 제15조의 내용은?", []],
-  ["위치정보법 제19조를 보여줘", []],
-  ["위치정보법 제19조 원칙은?", []],
+  ["위치정보법 제19조를 보여줘", ["locationUse"]],
+  ["위치정보법 제19조 원칙은?", ["locationUse"]],
   ["위치정보법 제180조가 GPS 수집 근거인가요?", []],
   ["개인정보 보호법 제29조의2에 안전조치가 있나요?", []],
   ["정보통신망법 제22조의20도 앱 권한을 다루나요?", []],
@@ -54,3 +54,17 @@ test.each([
   ["안전성 확보조치 기준", ["logs", "malware", "physical"]],
   ["위치정보법 시행령", []],
 ] as const)("문서와 조문 · %s", (query, expected) => expect(matchBasis(query)).toEqual(expected))
+
+test.each([
+  ["위치정보법 제20조의 적용 범위", []],
+  ["문서 편집기에서 도형의 위치를 좌표로 지정하면 인쇄할 때도 그 자리에 나오나요?", []],
+  ["바다 위에서 선박용 GPS 안테나의 수신 감도가 떨어지는 이유가 뭔가요?", []],
+  ["슬라이드에서 텍스트 상자의 위치를 숫자로 지정할 수 있나요?", []],
+  ["회원의 GPS 좌표를 수집해 지도 위 도형으로 표시할 때 어떤 동의가 필요하죠?", ["location"]],
+  ["위치정보법", ["location", "locationUse"]],
+  ["이용자 위치정보를 수집할 때 이용약관에 무엇을 적나요?", ["location"]],
+  ["이미 수집한 개인위치정보를 광고에 활용하는 동의는?", ["locationUse"]],
+  ["위치정보를 수집하고 제3자에게 제공하려면?", ["location", "locationUse"]],
+  ["위치 권한 팝업에서 GPS의 필요성을 어떻게 알려야 하나요?", ["permission", "permissionDecree"]],
+  ["수집한 회원 좌표를 가족에게 전송하면 통보해야 하나요?", ["locationUse"]],
+] as const)("위치정보 처리 단계 · %s", (query, expected) => expect(matchBasis(query)).toEqual(expected))

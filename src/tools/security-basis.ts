@@ -41,6 +41,19 @@ function ownActivity(q: string) {
   return /(?:회원|이용자|사용자|고객|환자|가입자|정보주체|제가|내가|본인)[이가은는의]?(?:직접)?(?:로그인|(?:본인(?!인증|확인|의?요청)|자기|자신).{0,18}(?:접속|열람|로그인|조회))|본인이(?:직접)?(?:접속|조회|열람)/.test(q)
 }
 
+// 이용자·이용약관은 이용 행위를 가리키지 않는다. 이미 수집한 자료의 이용과
+// 수집 동의 자체를 함께 묻는 경우에도 단계별 근거를 구분한다.
+function locationStages(q: string, permissionOnly: boolean): Key[] {
+  const action = q.replace(/이용자|이용약관|서비스제공자|제공업체/g, "")
+  const use = /위치정보(?:의|를)?이용|이용동의|이용하려|활용/.test(action) ||
+    (action.includes("위치기반서비스사업자") && /추천|이용|제공/.test(action))
+  const share = /제3자|제공사실|제공동의|제공통보|공유|에게(?:도)?(?:전송|전달|제공|보내)|위치정보(?:를|의)?제공/.test(action)
+  const collection = /수집(?!한|된|해둔|하여둔|이후|후)|직접모으/.test(q)
+  if (use || share) return collection ? ["location", "locationUse"] : ["locationUse"]
+  if (permissionOnly && !/수집|저장|전송|서버/.test(q)) return []
+  return ["location"]
+}
+
 export function matchBasis(topic: string): Key[] {
   const q = norm(topic)
   const direct = citation(topic)
@@ -49,19 +62,19 @@ export function matchBasis(topic: string): Key[] {
   const result: Key[] = []
   const device = /앱|스마트폰|휴대폰|단말|태블릿|스마트워치|모바일|안드로이드|ios/.test(q)
   const general = /^모바일(관련법|보안)?$/.test(q)
-  let access = general || /앱권한|앱접근|카메라권한|접근권한/.test(q) ||
+  const access = general || /앱권한|앱접근|카메라권한|접근권한/.test(q) ||
     (device && (/권한|허용|허락|거부|팝업|카메라|사진첩|마이크|주소록|연락처|통화내역|문자메시지|음성입력|녹음장치|녹음기능|음성인식|음성녹음/.test(q) ||
       (/문자|sms|파일|전화번호|캘린더|일정표/.test(q) && /읽|열람|가져오|불러|쓰기/.test(q))))
   let location = general || /위치정보|위치수집|현재위치|실시간위치|위치를|좌표|이동경로|이동동선|뛴경로|gps/.test(q) ||
     (/위도|경도/.test(q) && /수집|저장/.test(q)) ||
     (/태그|비콘|단말|센서/.test(q) && /소지자|착용자|사람|이용자/.test(q) && /어디|어느|동선|소재/.test(q) && /추적|파악|수집|확인/.test(q))
   if (/폴더위치|파일위치|수신감도|gps수신|gps안테나/.test(q) && !/개인위치|수집|권한/.test(q)) location = false
-  if (location && (/권한|팝업/.test(q) || (device && /허용|허락|거부/.test(q) && !/수집에?동의/.test(q)))) {
-    access = true
-    location = /수집|저장|전송|서버/.test(q)
-  }
-  if (access) result.push("permission", "permissionDecree")
-  if (location) result.push("location")
+  // Object placement and pointer coordinates are not a person's whereabouts.
+  const layout = /도형|문서편집기|픽셀|마우스커서|슬라이드|텍스트상자|캔버스/.test(q)
+  if (layout && !/개인위치|위치정보사업|위치기반서비스|gps|위도|경도|실시간위치|이동경로/.test(q)) location = false
+  const asksPermission = /권한|팝업/.test(q) || (device && /허용|허락|거부/.test(q) && !/수집에?동의/.test(q))
+  if (access || (location && asksPermission)) result.push("permission", "permissionDecree")
+  if (location) result.push(...locationStages(q, asksPermission))
 
   const personal = (/개인정보|고객|회원|환자|급여|주문자|상담원|가입자|계약자|주민등록번호|인사시스템|예금주|학생|학번|운전면허번호|인적사항|인사정보/.test(q) ||
     (/(신청인|지원자|임직원)/.test(q) && /서류|명단|신상|이력서|정보/.test(q))) &&
