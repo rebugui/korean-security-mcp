@@ -68,3 +68,18 @@ describe("본문 조회 시 법령명 구분", () => {
     expect(r.content[0].text).toContain("법령명: " + official)
   })
 })
+
+it("법령ID로 저장된 응답이 있어도 현재 법률명으로 조회하면 본문 제명을 확인한다", async () => {
+  lawCache.clear()
+  const client = {
+    searchLaw: async () => searchXml,
+    getLawText: async () => lawJson.replace("근로기준법", "근로기준법 시행령"),
+    fetchApi: async () => "<LawSearch/>",
+  } as unknown as LawApiClient
+  const direct = await getLawText(client, { lawId: "001872" })
+  expect(direct.content[0].text).toContain("근로기준법 시행령")
+  const r = await getLawText(client, { lawName: "근로기준법" })
+  expect(r.isError).toBe(true)
+  expect(r.content[0].text).toContain("[NOT_FOUND]")
+  expect(r.content[0].text).not.toContain("목차")
+})

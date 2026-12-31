@@ -18,7 +18,7 @@ import { formatDateDot } from "../lib/schemas.js"
 import { flattenAddendum, normalizeDate } from "./applicable-law.js"
 
 import { MAX_RESPONSE_SIZE, truncateResponse } from "../lib/schemas.js"
-import { findExactLaw } from "../lib/law-search.js"
+import { findExactLaw, nameKey } from "../lib/law-search.js"
 
 export const GetLawTextSchema = z.object({
   mst: z.string().optional().describe("법령일련번호 (MST)"),
@@ -45,20 +45,23 @@ export async function getLawText(
   input: GetLawTextInput
 ): Promise<LawTextResponse> {
   try {
+    let expectedTitle: string | undefined
     if (!input.mst && !input.lawId && input.lawName) {
       const hit = await findExactLaw(apiClient, input.lawName, input.apiKey)
       if (!hit) return { content: [{ type: "text", text: `[NOT_FOUND] '${input.lawName}' 법령을 찾지 못했습니다. 정식 법령명이나 공식 약칭으로 다시 찾으세요.` }], isError: true }
       // 법령ID 로 받는다. MST 는 그 공포본의 시행예정 시점 본문이 올 수 있다(도로교통법 2027-04-14)
+      // 기준일 조회에서는 개정 전 제명으로 제공되는 경우가 있다.
+      if (!input.efYd) expectedTitle = nameKey(hit.lawName)
       input = hit.lawId ? { ...input, lawId: hit.lawId } : { ...input, mst: hit.mst }
     }
-    return await renderLawText(apiClient, input)
+    return await renderLawText(apiClient, input, undefined, expectedTitle)
   } catch (error) {
     return formatToolError(error, "get_law_text")
   }
 }
 
 /** 본문 조회·렌더. 오류를 던진다 — 기준일 보정의 재귀 호출이 예산 소진·취소를 "시행일 없음"으로 삼키지 않게 */
-async function renderLawText(apiClient: LawApiClient, input: GetLawTextInput, resolved?: ResolvedStatus): Promise<LawTextResponse> {
+async function renderLawText(apiClient: LawApiClient, input: GetLawTextInput, resolved?: ResolvedStatus, expectedTitle?: string): Promise<LawTextResponse> {
   {
     // jo="부칙" 은 조문이 아니라 부칙 원문 — 전문을 받아 부칙만 낸다
     const wantAddenda = input.jo?.trim() === "부칙"
@@ -81,7 +84,7 @@ async function renderLawText(apiClient: LawApiClient, input: GetLawTextInput, re
     // Check cache first (efYd 정규화: 미지정 → 'current'로 통일)
     // mst·lawId 는 번호 체계가 달라 같은 값이 다른 법령이다(001706: mst=사방사업법, lawId=민법) — 접두로 가른다
     // 보정 재조회(resolved)는 현행성 표기가 달라 직접 조회와 캐시를 나눈다
-    const cacheKey = `lawtext:${input.mst ? `m${input.mst}` : `i${input.lawId}`}:${wantAddenda ? "addenda" : joCode || 'full'}:${input.efYd || 'current'}${resolved ? `:${resolved}` : ""}${input.offset !== undefined || input.limit !== undefined ? `:toc${input.offset ?? 0}-${input.limit ?? ""}` : ""}`
+    const cacheKey = `lawtext:${expectedTitle ? expectedTitle + ":" : ""}${input.mst ? `m${input.mst}` : `i${input.lawId}`}:${wantAddenda ? "addenda" : joCode || 'full'}:${input.efYd || 'current'}${resolved ? `:${resolved}` : ""}${input.offset !== undefined || input.limit !== undefined ? `:toc${input.offset ?? 0}-${input.limit ?? ""}` : ""}`
     // MST·efYd 는 버전을 못박으므로 하루를 둔다. lawId 만 준 "현행" 조회는 개정 시행일을 넘기면
     // 다른 본문이 현행이 되므로 1시간만 둔다(24시간이면 시행일 당일 옛 본문이 나갔다, 리뷰 A8).
     const cacheTtl = input.mst || input.efYd ? 24 * 60 * 60 * 1000 : 60 * 60 * 1000
@@ -174,6 +177,9 @@ async function renderLawText(apiClient: LawApiClient, input: GetLawTextInput, re
 
     const basicInfo = lawData.기본정보 || lawData
     const lawName = basicInfo?.법령명_한글 || basicInfo?.법령명한글 || basicInfo?.법령명 || "알 수 없음"
+    if (expectedTitle && nameKey(lawName) !== expectedTitle) {
+      return { isError: true, content: [{ type: "text", text: "[NOT_FOUND] 검색한 법령명과 본문 제명이 일치하지 않아 조회를 보류했습니다." }] }
+    }
     const promDate = basicInfo?.공포일자 || ""
     const effDate = basicInfo?.시행일자 || basicInfo?.최종시행일자 || ""
     const prevLawName = basicInfo?.이전법령명 || ""

@@ -8,7 +8,7 @@ import type { LawApiClient } from "../lib/api-client.js"
 import { truncateResponse } from "../lib/schemas.js"
 import { formatToolError } from "../lib/errors.js"
 import { cleanHtml } from "../lib/article-parser.js"
-import { findExactLaw } from "../lib/law-search.js"
+import { findExactLaw, nameKey } from "../lib/law-search.js"
 import { invalidJoResponse, parseJoFilter } from "../lib/jo-filter.js"
 
 /** 조문 머리 "제43조(…)"·"제43조의2". 본문 속 "제43조에 따라" 같은 인용이 아니라 줄 맨 앞만 */
@@ -36,9 +36,11 @@ export async function compareOldNew(
     const wantJo = input.jo ? parseJoFilter(input.jo) : undefined
     if (input.jo && !wantJo) return invalidJoResponse(input.jo)
     let { mst, lawId } = input
+    let expectedTitle: string | undefined
     if (!mst && !lawId) {
       const hit = await findExactLaw(apiClient, input.lawName!, input.apiKey)
       if (!hit) return { content: [{ type: "text", text: `[NOT_FOUND] '${input.lawName}' 법령을 찾지 못했습니다. 정식 법령명이나 공식 약칭으로 다시 찾으세요.` }], isError: true }
+      expectedTitle = nameKey(hit.lawName)
       lawId = hit.lawId
       mst = lawId ? undefined : hit.mst
     }
@@ -54,6 +56,9 @@ export async function compareOldNew(
     const doc = parser.parseFromString(collapseCdataRuns(xmlText), "text/xml")
 
     const lawName = doc.getElementsByTagName("법령명")[0]?.textContent || "알 수 없음"
+    if (expectedTitle && nameKey(lawName) !== expectedTitle) {
+      return { isError: true, content: [{ type: "text", text: "[NOT_FOUND] 검색한 법령명과 대조표 제명이 일치하지 않아 비교를 보류했습니다." }] }
+    }
     const oldInfo = doc.getElementsByTagName("구조문_기본정보")[0]
     const newInfo = doc.getElementsByTagName("신조문_기본정보")[0]
 

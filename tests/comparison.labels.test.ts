@@ -64,3 +64,14 @@ describe("신구조문 대조 대상 확인", () => {
     expect(r.content[0].text).not.toMatch(/신설|삭제/)
   })
 })
+
+it("검색이 맞아도 실제 대조표 법령명이 다르면 보류한다", async () => {
+  const wrong = {
+    searchLaw: async () => "<LawSearch><law><법령명한글>도로교통법</법령명한글><법령ID>456</법령ID></law></LawSearch>",
+    compareOldNew: async () => xml.replace("도로교통법", "도로교통법 시행령"),
+  } as unknown as LawApiClient
+  const r = await compareOldNew(wrong, { lawName: "도로교통법" })
+  expect(r.isError).toBe(true)
+  expect(r.content[0].text).toContain("[NOT_FOUND]")
+  expect(r.content[0].text).not.toContain("새 조문")
+})
