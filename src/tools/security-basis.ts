@@ -1,7 +1,7 @@
 import { z } from "zod"
 import type { McpTool } from "../lib/types.js"
 import { readArticle } from "../lib/security-store.js"
-import { references as law } from "./security-catalog.js"
+import { references as law, safeguardsEdition } from "./security-catalog.js"
 
 type Key = keyof typeof law
 const norm = (s: string) => s.toLowerCase().replace(/\s+/g, "")
@@ -132,9 +132,9 @@ export function sourceURL({ title, kind, article }: typeof law[Key]): string {
   return "https://www.law.go.kr" + encodeURI("/" + section + "/" + norm(title) + "/" + article)
 }
 
-export const securityBasis: McpTool = {
+export const createSecurityBasis = (online: boolean): McpTool => ({
   name: "security_basis",
-  description: "질문이나 조문을 입력해 정보보호 근거 후보와 해설 자료를 찾습니다. 빈 결과는 근거 미확인입니다. 적용 시점과 예외는 공식 원문에서 확인하세요.",
+  description: "질문이나 조문을 입력해 정보보호 근거 후보와 해설 자료를 찾습니다. next가 있으면 해당 도구와 인자로 본문을 조회할 수 있습니다. 고시의 edition은 확인한 판본입니다. 빈 결과는 근거 미확인입니다. 적용 시점과 예외는 공식 원문에서 확인하세요.",
   schema: z.strictObject({
     topic: z.string().trim().min(1).max(500).describe("예: 고객 정보가 담긴 외장 SSD를 반출해도 되나요?"),
     include_text: z.boolean().optional().describe("지정한 오프라인 SQLite에서 저장 시점의 본문도 표시"),
@@ -147,10 +147,21 @@ export const securityBasis: McpTool = {
       const { title, article, subject } = entry
       const url = sourceURL(entry)
       const stored = include_text && path ? await readArticle(path, title, article, subject) : null
+      const edition = entry.kind === "행정규칙" && title === law.logs.title ? safeguardsEdition : undefined
+      let next
+      if (path && !include_text) {
+        next = { name: "security_basis", arguments: { topic: title + " " + article, include_text: true } }
+      } else if (!path && online) {
+        if (entry.kind !== "행정규칙") next = { name: "get_law_text", arguments: { lawName: title, jo: article } }
+        else if (edition) next = { name: "get_admin_rule", arguments: { id: edition.id, jo: article } }
+      }
       const status = stored ? "오프라인 저장본 · 갱신 이후 개정 여부는 원문 확인"
-        : include_text ? "저장된 본문 없음 · 공식 링크만 제공" : "참고 링크 · 적용 시점과 예외는 원문 확인"
-      rows.push({ ...entry, url, source: "법제처 국가법령정보센터", ...stored, status })
+        : path && include_text ? "저장된 본문 없음 · 공식 링크에서 원문 확인"
+        : path ? "next로 저장본 조회 · 미저장 조문은 공식 링크에서 확인"
+        : next ? (edition ? "next는 확인한 고시 판본 조회 · 적용 시점은 원문 확인" : "next로 법령 본문 조회")
+        : "공식 링크에서 본문과 적용 시점 확인"
+      rows.push({ ...entry, url, source: "법제처 국가법령정보센터", ...stored, edition, next, status })
     }
     return { content: [{ type: "text", text: JSON.stringify(rows) }] }
   },
-}
+})

@@ -14,7 +14,8 @@ import { detectAbolishedAdminRule } from "../lib/abolished-laws.js"
 import { todayKst } from "../lib/law-lineage.js"
 import { adminVersionAt, fetchAdminRuleHistory, pickAdminRuleGroup } from "../lib/admin-rule-history.js"
 import { adminRuleSourceUrl, buildImageOnlyWarning } from "../lib/image-only-body.js"
-import { buildPartialBody, pickPartialMode, PARTIAL_HINT } from "../lib/admin-rule-views.js"
+import { references, safeguardsEdition } from "./security-catalog.js"
+import { adminRuleCacheKey, adminRuleXmlCache, buildPartialBody, pickPartialMode, PARTIAL_HINT } from "../lib/admin-rule-views.js"
 import { loadAdminRuleDoc, adminRuleExtrasText, adminRuleExtraBlocks, adminRuleParsed } from "../lib/admin-rule-doc.js"
 
 // search_admin_rule 스키마
@@ -168,6 +169,15 @@ export async function getAdminRule(
     // 전문 문서 캐시 — jo → keyword → page 연속 조회 시 Open API 재호출·XML 재파싱 방지
     const doc = await loadAdminRuleDoc(apiClient, input.id, input.apiKey)
     const { ruleName: ruleNameRaw, promDate, promNo, orgName, ruleType, joForm, efDate, revision, isCurrent } = doc
+    const wrongEdition = input.id === safeguardsEdition.id && (
+      ruleNameRaw.replace(/\s/g, "") !== references.logs.title.replace(/\s/g, "") ||
+      (!doc.sequence && !efDate) ||
+      (efDate && efDate.replace(/[^0-9]/g, "") !== safeguardsEdition.effective)
+    )
+    if (wrongEdition || (doc.sequence && doc.sequence !== input.id)) {
+      adminRuleXmlCache.delete(adminRuleCacheKey(input.id))
+      return { isError: true, content: [{ type: "text", text: "[NOT_FOUND] 요청한 고시 판본을 확인하지 못했습니다. 국가법령정보센터에서 일련번호와 시행일을 확인하세요." }] }
+    }
     const ruleName = ruleNameRaw || "알 수 없음"
 
     let resultText = `행정규칙명: ${ruleName}\n`

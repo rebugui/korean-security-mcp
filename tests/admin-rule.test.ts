@@ -17,3 +17,24 @@ test("select only the requested article from a synthetic notice", async () => {
   expect(text).toContain("요청한 내용")
   expect(text).not.toMatch(/앞 조문|다음 조문/)
 })
+
+test("검토한 고시 판본과 응답의 일련번호·시행일·제목이 다르면 보류하고 재조회한다", async () => {
+  const id = "2100000281400"
+  const title = "개인정보의 안전성 확보조치 기준"
+  const doc = (seq: string, date: string, name: string) => `<AdmRulService>
+    <행정규칙일련번호>${seq}</행정규칙일련번호><시행일자>${date}</시행일자>
+    <행정규칙명>${name}</행정규칙명><조문형식여부>Y</조문형식여부>
+    <조문내용>제8조(접속기록의 보관 및 점검) 시험용 내용</조문내용></AdmRulService>`
+  const queue = [
+    doc("2100000000001", "20260701", title), doc(id, "20240101", title),
+    doc(id, "20260701", "다른 고시"), doc("", "", title), doc(id, "20260701", title),
+  ]
+  const client = { getAdminRule: async () => queue.shift() } as unknown as LawApiClient
+  for (let i = 0; i < 4; i++) {
+    const r = await getAdminRule(client, { id, jo: "제8조" })
+    expect(r.isError).toBe(true)
+    expect(r.content[0].text).toContain("[NOT_FOUND]")
+    expect(r.content[0].text).not.toContain("시험용 내용")
+  }
+  expect((await getAdminRule(client, { id, jo: "제8조" })).content[0].text).toContain("시험용 내용")
+})

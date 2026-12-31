@@ -87,3 +87,12 @@ export const references = {
     "subject": "물리적 안전조치"
   }
 } as const
+
+
+// This sequence identifies a reviewed edition, independent of the live article URLs.
+const seq = "2100000281400"
+export const safeguardsEdition = {
+  id: seq,
+  effective: "20260701",
+  url: "https://www.law.go.kr/LSW/admRulLsInfoP.do?admRulSeq=" + seq,
+} as const

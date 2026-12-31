@@ -1,5 +1,10 @@
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
+import { randomUUID } from "node:crypto"
+import { pathToFileURL } from "node:url"
+import { DatabaseSync } from "node:sqlite"
+import { Server } from "@modelcontextprotocol/sdk/server/index.js"
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js"
 import { Client } from "@modelcontextprotocol/sdk/client/index.js"
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
 
@@ -33,10 +38,33 @@ const transfers = [
   ["개인정보를 모두 삭제한 빈 USB도 반출 통제 대상인가요?", "보류"],
 ]
 const db = process.argv[2]
+const entry = process.argv[3] ?? "build/index.js"
+const httpClient = new Client({ name: "ksec-http-compare", version: "1" })
+let http, snapshot
 const client = new Client({ name: "ksec-integration", version: "1" })
 try {
+  if (db) {
+    // Bind only for this test. Use the same build as the stdio child, including installed packages.
+    const base = pathToFileURL(entry)
+    const { listenHttp } = await import(new URL("./http.js", base))
+    const { registerTools } = await import(new URL("./tool-registry.js", base))
+    snapshot = new DatabaseSync(db, { readOnly: true })
+    const token = randomUUID()
+    process.env.KSEC_DB = db
+    delete process.env.LAW_OC
+    process.env.KSEC_HTTP_TOKEN = token
+    http = await listenHttp(() => {
+      const server = new Server({ name: "ksec-test", version: "1" }, { capabilities: { tools: {} } })
+      registerTools(server, "")
+      return server
+    }, 0)
+    const url = new URL("http://127.0.0.1:" + http.address().port + "/mcp")
+    await httpClient.connect(new StreamableHTTPClientTransport(url, {
+      requestInit: { headers: { Authorization: "Bearer " + token } },
+    }))
+  }
   await client.connect(new StdioClientTransport({
-    command: process.execPath, args: [process.argv[3] ?? "build/index.js", ...(db ? ["--offline", db] : [])],
+    command: process.execPath, args: [entry, ...(db ? ["--offline", db] : [])],
     env: { LAW_OC: db ? "unused-test-key" : "" },
   }))
   const tools = (await client.listTools()).tools
@@ -57,12 +85,38 @@ try {
   const questions = cases.map(([, id, topic, labels]) => [id, topic, labels])
   for (const [topic, label] of transfers) questions.push([topic, topic, label])
   for (const [id, topic, labels] of questions) {
-    const result = await client.callTool({ name: "security_basis", arguments: { topic, include_text: true } })
+    const request = { name: "security_basis", arguments: { topic, include_text: true } }
+    const result = await client.callTool(request)
+    if (db) {
+      const response = await httpClient.callTool(request)
+      assert(!response.isError, id)
+      assert.deepEqual(response.content, result.content, id + " HTTP/stdio")
+    }
     assert(!result.isError, id + result.content[0].text)
     const rows = JSON.parse(result.content[0].text)
     assert.deepEqual(rows.map(r => r.article), labels.split("+").flatMap(x => expected[x]), id)
     for (const r of rows) {
       assert.equal(r.title, titles[r.article], id)
+      assert(!r.next, id)
+      if (r.kind === "행정규칙") {
+        assert.equal(r.edition.id, "2100000281400")
+        assert.equal(r.edition.effective, "20260701")
+        assert.equal(r.edition.url, "https://www.law.go.kr/LSW/admRulLsInfoP.do?admRulSeq=" + r.edition.id)
+      } else assert(!r.edition)
+      if (db && !documents.has(r.url)) {
+        const stored = snapshot.prepare("SELECT payload, synced_at FROM snapshot WHERE title = ? AND article = ?").get(r.title, r.article)
+        const original = stored && JSON.parse(stored.payload)
+        assert.equal(r.synced_at, stored?.synced_at, id)
+        assert.equal(r.text, original?.text, id)
+        for (const field of ["law_effective", "promulgated", "effective"]) {
+          assert.equal(r[field] ?? null, original?.[field] ?? null, id + " " + field)
+        }
+        const selected = await client.callTool({ name: "security_basis", arguments: { topic: r.title + " " + r.article } })
+        const [row] = JSON.parse(selected.content[0].text)
+        assert.equal(row.next.name, "security_basis")
+        const opened = await client.callTool(row.next)
+        assert.deepEqual(JSON.parse(opened.content[0].text), [r], id + " offline next")
+      }
       const url = new URL(r.url)
       assert.equal(url.origin,"https://www.law.go.kr")
       assert.equal(decodeURI(url.pathname), "/" + (r.kind === "행정규칙" ? r.kind : "법령") + "/" + r.title.replaceAll(" ","") + "/" + r.article)
@@ -82,8 +136,13 @@ try {
     }
   }
   assert.equal(documents.size, 9)
-  if (db) assert(saved.size === 8 || saved.size === 9)
+  if (db) {
+    assert(saved.size === 8 || saved.size === 9)
+    console.log(`HTTP = stdio · ${questions.length} questions, ${saved.size} stored texts and dates`)
+  }
   console.log(`stdio OK · 5 tools, ${questions.length} questions, ${documents.size} links, ${saved.size} saved articles`)
 } finally {
-  await client.close()
+  await Promise.all([client.close(), httpClient.close()])
+  http?.close()
+  snapshot?.close()
 }

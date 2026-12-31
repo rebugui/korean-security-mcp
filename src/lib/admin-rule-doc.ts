@@ -12,6 +12,7 @@ import type { ExtraBlock } from "./admin-rule-keyword.js"
 import { adminRuleXmlCache, adminRuleCacheKey, ADMIN_RULE_CACHE_TTL_MS } from "./admin-rule-views.js"
 
 export interface AdminRuleDoc {
+  sequence: string
   /** 행정규칙명 원문 — 비면 식별자 오류(행정규칙ID 를 넘긴 경우 등) */
   ruleName: string
   promDate: string
@@ -102,7 +103,7 @@ function xmlTexts(xmlText: string, tags: string[]): XmlTexts {
   return out
 }
 
-const ADMIN_RULE_TAGS = ["조문내용", "별표내용", "별표제목", "부칙내용", "첨부파일링크", "첨부파일명", "행정규칙명", "공포일자", "발령일자", "발령번호",
+const ADMIN_RULE_TAGS = ["행정규칙일련번호", "조문내용", "별표내용", "별표제목", "부칙내용", "첨부파일링크", "첨부파일명", "행정규칙명", "공포일자", "발령일자", "발령번호",
   "소관부처", "소관부처명", "행정규칙종류", "조문형식여부", "시행일자", "제개정구분명", "현행여부", "제개정이유내용"]
 
 function parseAdminRuleXml(xmlText: string): AdminRuleDoc {
@@ -119,6 +120,7 @@ function parseAdminRuleXml(xmlText: string): AdminRuleDoc {
   // xmldom 이 주는 텍스트는 원문 XML 의 조각(sliced string)이라 그대로 캐시하면 XML 전체가 함께 남는다 —
   // 실측: 큰 규칙 5건에서 XML 만 둘 때보다 6.7MB 더 붙잡았다. 복제해 원문과 끊는다.
   return structuredClone({
+    sequence: first(doc, "행정규칙일련번호").trim(),
     ruleName: first(doc, "행정규칙명").trim(),
     // 상세 응답의 실제 태그는 발령일자/발령번호 (공포일자는 없는 경우가 많다 — 실측)
     promDate: first(doc, "공포일자") || first(doc, "발령일자"),

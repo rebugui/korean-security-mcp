@@ -3,7 +3,7 @@
  * Korean Law MCP 4.15.75의 요청 검증과 실행 제한을 유지한다.
  */
 
-import { securityBasis } from "./tools/security-basis.js"
+import { createSecurityBasis } from "./tools/security-basis.js"
 import { checkToolInput } from "./lib/agency-input.js"
 import { Server } from "@modelcontextprotocol/sdk/server/index.js"
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js"
@@ -20,8 +20,7 @@ import { getAdminRule, GetAdminRuleSchema } from "./tools/admin-rule.js"
 import { compareOldNew, CompareOldNewSchema } from "./tools/comparison.js"
 import { verifyCitations, VerifyCitationsSchema } from "./tools/verify-citations.js"
 
-const tools: McpTool[] = [
-  securityBasis,
+const onlineTools: McpTool[] = [
   {
     name: "get_law_text", schema: GetLawTextSchema, handler: getLawText,
     description: "법령명(lawName)과 조문 번호(jo) 등으로 법제처 원문을 조회합니다.",
@@ -83,6 +82,8 @@ function fail(text: string) {
 
 export function registerTools(server: Server, key: string, limits: ExecutionLimits = readExecutionLimits()) {
   const api = new LawApiClient({ apiKey: key })
+  const securityBasis = createSecurityBasis(Boolean(key))
+  const tools = [securityBasis, ...onlineTools]
   const listed = tools.map(tool => {
     const schema = z.toJSONSchema(tool.schema, { io: "input" })
     const properties = { ...schema.properties }

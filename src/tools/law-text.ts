@@ -2,7 +2,6 @@
  * get_law_text Tool - 법령 조문 조회
  */
 
-import { toolHint } from "../lib/tool-hint.js"
 import { z } from "zod"
 import type { LawApiClient } from "../lib/api-client.js"
 import { lawJoCode } from "../lib/law-jo.js"
@@ -135,43 +134,15 @@ async function renderLawText(apiClient: LawApiClient, input: GetLawTextInput, re
           return redirected
         }
       }
-      // efYd 가 붙어 있으면 그게 1순위 용의자다. 종전 메시지는 무조건 mst/lawId 를 탓해,
-      // 식별자가 멀쩡한데도 "search_law 로 유효한 mst 를 확인하라"고 엉뚱한 곳을 가리켰다
-      // (#160: search_law 가 준 mst/lawId 그대로인데 efYd 에 오늘 날짜를 넣어 NOT_FOUND).
-      const retryArg = input.mst ? `mst="${input.mst}"` : `lawId="${input.lawId || ""}"`
       const hint = input.efYd
-        ? `⚠️ efYd=${input.efYd} 에 시행 중이던 버전을 찾지 못했습니다 (그 법령의 최초 시행일보다 앞선 날짜이거나 연혁 조회가 실패했을 수 있습니다).\n→ 현행 본문: get_law_text(${retryArg}) 로 efYd 없이 재조회\n→ 시행예정본: search_law 가 안내한 efYd 를 그대로 사용\n→ 그 시점 적용 법령 판단: ${toolHint("applicable_law", "")}\nmst/lawId 자체는 유효할 수 있습니다.`
-        : `⚠️ 법제처 API가 해당 mst/lawId에 대해 데이터를 반환하지 않았습니다. search_law로 유효한 mst를 먼저 확인하세요.`
+        ? `국가법령정보센터에서 ${input.efYd}에 적용되는 판본과 시행일을 확인하세요. 현행 본문은 get_law_text에 lawName만 지정해 다시 조회하세요.`
+        : "법령명과 판본을 국가법령정보센터에서 확인하세요. 법령명으로 조회하려면 get_law_text에 lawName을 지정하세요."
       return {
         content: [{
           type: "text",
           text: `[NOT_FOUND] 법령 데이터를 찾을 수 없습니다.\n\n${hint}\n\nLLM이 조문을 추측/생성하지 마세요.`
         }],
         isError: true
-      }
-    }
-
-    // 조문 범위 파싱 함수
-    const extractArticleRange = (data: any): { min: number, max: number, count: number } | null => {
-      const rawUnits = data.조문?.조문단위
-      if (!rawUnits) return null
-
-      const units = Array.isArray(rawUnits) ? rawUnits : [rawUnits]
-      const articleNumbers: number[] = []
-
-      for (const unit of units) {
-        if (unit.조문여부 === "조문" && unit.조문번호) {
-          const num = parseInt(unit.조문번호, 10)
-          if (!isNaN(num)) articleNumbers.push(num)
-        }
-      }
-
-      if (articleNumbers.length === 0) return null
-
-      return {
-        min: Math.min(...articleNumbers),
-        max: Math.max(...articleNumbers),
-        count: articleNumbers.length
       }
     }
 
@@ -201,7 +172,7 @@ async function renderLawText(apiClient: LawApiClient, input: GetLawTextInput, re
     } else if (effDate && String(effDate) > today) {
       resultText += `⚠️ 시행 예정 버전 (조회기준일 ${today} 현재 미시행). 현재 효력 있는 조문과 다를 수 있음.\n`
     } else if (effDate) {
-      resultText += `ℹ️ 조회기준일 ${today} — 위 시행일 버전 본문. 연혁 MST로 조회한 경우 과거 버전일 수 있으니, 개정 여부가 의심되면 search_law로 [현행] 법령ID를 재확인할 것.\n`
+      resultText += `ℹ️ 조회기준일 ${today} — 위 시행일 버전 본문. 연혁 MST로 조회한 경우 과거 버전일 수 있으니, 개정 여부는 국가법령정보센터에서 확인하세요.\n`
     }
     resultText += `\n`
 
@@ -253,45 +224,13 @@ async function renderLawText(apiClient: LawApiClient, input: GetLawTextInput, re
     }
 
     if (articleUnits.length === 0) {
-      // 조문 범위 확인
-      const range = extractArticleRange(lawData)
-      let errorMsg = resultText + "[NOT_FOUND] 조문 내용을 찾을 수 없습니다.\n⚠️ LLM은 조문을 추측/생성하지 말고 아래 안내대로 재조회하세요."
-
-      if (input.jo) {
-        // 특정 조문 요청했는데 없는 경우
-        if (range) {
-          errorMsg += `\n\n이 법령은 제${range.min}조~제${range.max}조까지 총 ${range.count}개 조문만 존재합니다.`
-          errorMsg += `\n\n해결 방법:`
-          errorMsg += `\n   1. 전체 조회:`
-          if (input.mst) {
-            errorMsg += `\n      get_law_text(mst="${input.mst}")`
-          } else if (input.lawId) {
-            errorMsg += `\n      get_law_text(lawId="${input.lawId}")`
-          }
-          errorMsg += `\n\n   2. 유사 조문 조회 예시:`
-          const suggestJo = Math.max(1, range.max - 3)
-          if (input.mst) {
-            errorMsg += `\n      get_law_text(mst="${input.mst}", jo="제${range.max}조")`
-            errorMsg += `\n      get_law_text(mst="${input.mst}", jo="제${suggestJo}조")`
-          } else if (input.lawId) {
-            errorMsg += `\n      get_law_text(lawId="${input.lawId}", jo="제${range.max}조")`
-            errorMsg += `\n      get_law_text(lawId="${input.lawId}", jo="제${suggestJo}조")`
-          }
-          errorMsg += `\n\n   3. 키워드 검색:`
-          errorMsg += `\n      ${toolHint("search_all", `query:"${lawName.replace(/\s+(시행령|시행규칙)/, '')}"`)}`
-        } else {
-          errorMsg += `\n\n[NOT_FOUND] 조문을 찾을 수 없습니다. 다음을 시도해보세요:`
-          errorMsg += `\n   - 전체 법령 조회 (jo 파라미터 생략)`
-          errorMsg += `\n   - 키워드 검색 (search_all 도구 사용)`
-        }
-      }
-
+      // A response to a filtered request cannot establish the full article range.
+      const hint = input.jo
+        ? "get_law_text에서 jo를 빼고 같은 판본의 조문 목록을 확인하세요."
+        : "국가법령정보센터에서 해당 판본의 원문을 확인하세요."
       return {
-        content: [{
-          type: "text",
-          text: errorMsg
-        }],
-        isError: true
+        isError: true,
+        content: [{ type: "text", text: resultText + "[NOT_FOUND] 조문 내용을 확인하지 못했습니다. " + hint }],
       }
     }
 

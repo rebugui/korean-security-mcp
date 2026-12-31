@@ -14,8 +14,8 @@ const article = { lawName, jo: "제29조" }
 const checks = [
   ["security_basis", { topic: "위치정보법 제19조" }, ["제19조", "www.law.go.kr"]],
   ["get_law_text", article, ["제29조", "안전조치의무"], ["모의 법률 본문"]],
-  ["get_admin_rule", { id: live ? "2100000281400" : "2100000000000", jo: "제8조" },
-    ["제8조", "접속기록의 보관 및 점검"], ["모의 고시 본문"]],
+  ["get_admin_rule", { id: "2100000281400", jo: "제8조" },
+    ["개인정보의 안전성 확보조치 기준", "제8조", "접속기록의 보관 및 점검"], ["모의 고시 본문"]],
   // The most recent amendment need not change article 29.
   ["compare_old_new", live ? { lawName } : article, ["[개정 전]", "[개정 후]"], ["모의 개정 전", "모의 개정 후"]],
   ["verify_citations", { text: "「개인정보 보호법」 제29조(안전조치의무)" },
@@ -40,10 +40,40 @@ try {
     }
     if (name === "compare_old_new" && !/\[개정 (전|후)\]\n\S/.test(text)) throw new Error()
     if (result.isError || text.includes("[NOT_FOUND]") || !expected.every(marker => text.includes(marker)) ||
-        (!live && (text.includes(key) || text.includes("인접 조문")))) {
+        (!live && text.includes(key))) {
       throw new Error()
     }
     console.log("stdio OK · " + name)
+  }
+  if (!live) {
+    const topics = [
+      "앱에서 마이크 권한을 요청할 때 무엇을 알려야 하나요?",
+      "상담원이 고객 정보를 열람한 기록은 얼마나 보관해야 하나요?",
+      "개인정보가 담긴 외장 SSD를 협력사에 가져갈 때 반출 절차가 필요한가요?",
+      "위치정보법 제18조", "위치정보법 제19조", "개인정보의 안전성 확보조치 기준 제9조",
+    ]
+    const urls = new Set()
+    for (const topic of topics) {
+      step = "security_basis"
+      const result = await client.callTool({ name: step, arguments: { topic } })
+      const rows = JSON.parse(result.content[0].text)
+      if (!rows.length) throw new Error()
+      for (const row of rows) {
+        const notice = row.kind === "행정규칙"
+        step = notice ? "get_admin_rule" : "get_law_text"
+        if (row.next.name !== step || row.next.arguments.jo !== row.article) throw new Error()
+        if (notice ? row.next.arguments.id !== "2100000281400" : row.next.arguments.lawName !== row.title) throw new Error()
+        const body = await client.callTool(row.next)
+        const text = body.content[0].text
+        if (body.isError || ![row.title, row.article, row.subject].every(s => text.includes(s)) ||
+            text.match(/모의 (법률|고시) 본문/g)?.length !== 1 || /search_law|search_all/.test(text)) throw new Error()
+        urls.add(row.url)
+      }
+    }
+    if (urls.size !== 9) throw new Error()
+    const missing = await client.callTool({ name: "get_law_text", arguments: { lawName, jo: "제999조" } })
+    if (!missing.isError || /search_law|search_all|모의 법률 본문/.test(missing.content[0].text)) throw new Error()
+    console.log("stdio OK · 9 linked articles, 1 missing article")
   }
   console.log(live ? "인증 API 실측 4건 통과" : "인증 API 모의 응답 4건 통과")
 } catch {
