@@ -3,6 +3,15 @@ import { readFileSync } from "node:fs"
 import { Client } from "@modelcontextprotocol/sdk/client/index.js"
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
 
+const network = "정보통신망 이용촉진 및 정보보호 등에 관한 법률"
+const location = "위치정보의 보호 및 이용 등에 관한 법률"
+const notice = "개인정보의 안전성 확보조치 기준"
+const titles = {
+  제22조의2: network, 제9조의2: network + " 시행령",
+  제18조: location, 제19조: location,
+  제29조: "개인정보 보호법", 제30조: "개인정보 보호법 시행령",
+  제8조: notice, 제9조: notice, 제10조: notice,
+}
 const expected = {
   앱: ["제22조의2", "제9조의2"],
   위치: ["제18조"],
@@ -53,6 +62,7 @@ try {
     const rows = JSON.parse(result.content[0].text)
     assert.deepEqual(rows.map(r => r.article), labels.split("+").flatMap(x => expected[x]), id)
     for (const r of rows) {
+      assert.equal(r.title, titles[r.article], id)
       const url = new URL(r.url)
       assert.equal(url.origin,"https://www.law.go.kr")
       assert.equal(decodeURI(url.pathname), "/" + (r.kind === "행정규칙" ? r.kind : "법령") + "/" + r.title.replaceAll(" ","") + "/" + r.article)

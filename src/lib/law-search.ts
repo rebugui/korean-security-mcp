@@ -27,7 +27,7 @@ export interface LawInfo {
 // 를 쓰지만("식품 등의 표시ㆍ광고에 관한 법률"), 실무 문서·판결문·LLM 출력은 라틴 중점
 // '·'(U+00B7)를 쓰는 것이 보통이고 '‧'(U+2027)·'•'(U+2022)·'・'(U+30FB)도 섞인다.
 // 표기만 다른 같은 법을 불일치로 판정하면 verify_citations는 조문 검증에 진입조차 못 하고
-// (⚠ 부분매칭), applicable_law·impact_map은 resolvedLawMatches 가드에서 NOT_FOUND가 된다.
+// (⚠ 부분매칭), 본문 조회는 정확한 법령명을 찾지 못한다.
 /** 법령명에 쓰이는 가운뎃점 변형 전체. 법령명 추출 정규식(verify-citations)과
  *  정규화(아래 INTERPUNCT_RE)가 같은 집합을 봐야 한다 — 어긋나면 추출 단계에서
  *  법령명이 절단돼 정규화가 손쓸 기회조차 없어진다. */
@@ -47,16 +47,17 @@ export function looseMatchLawName(target: string, official: string): boolean {
     || targetNorm.startsWith(officialNorm.replace(/(법률|법)$/, "법"))
 }
 
-/**
- * findLaws 결과 1위가 요청한 법령명과 실제로 관련 있는지 최종 확인.
- * 법제처 LIKE 검색은 관련 법령이 하나도 없어도 부분매칭 목록을 돌려주므로,
- * laws[0]을 맹신하면 「상법」 요청에 무관한 법의 분석을 확신형으로 내보내게 된다.
- * 별칭 입력("화관법"→화학물질관리법)은 canonical 해소 후에도 대조한다.
- */
-export function resolvedLawMatches(requested: string, officialName: string): boolean {
-  if (looseMatchLawName(requested, officialName)) return true
-  const canonical = resolveLawAlias(normalizeLawSearchText(requested)).canonical
-  return canonical !== requested && looseMatchLawName(canonical, officialName)
+// 본문과 신구조문은 법령명이 확정된 경우에만 조회한다.
+// 검색 결과가 모두 하위 법령일 수 있으므로 접두어나 첫 결과로 대체하지 않는다.
+export async function findExactLaw(client: LawApiClient, requested: string, apiKey?: string) {
+  const title = normalizeLawSearchText(requested.replace(/\s+/g, " ")).replace(/[「」]/g, "")
+  const suffix = title.match(/시행령$|시행규칙$/)?.[0] ?? ""
+  const base = suffix ? title.slice(0, -suffix.length).trim() : title
+  if (!base) return undefined
+  const canonical = resolveLawAlias(base).canonical + (suffix ? " " + suffix : "")
+  const hits = await findLaws(client, canonical, apiKey, 100)
+  const key = nameKey(canonical)
+  return hits.find(h => (h.lawId || h.mst) && nameKey(h.lawName) === key)
 }
 
 /** 법령명이 아닌 부가 키워드 제거 (법제처 lawSearch API는 법령명 검색이므로) */

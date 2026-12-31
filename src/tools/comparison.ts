@@ -8,7 +8,7 @@ import type { LawApiClient } from "../lib/api-client.js"
 import { truncateResponse } from "../lib/schemas.js"
 import { formatToolError } from "../lib/errors.js"
 import { cleanHtml } from "../lib/article-parser.js"
-import { findLaws, resolvedLawMatches } from "../lib/law-search.js"
+import { findExactLaw } from "../lib/law-search.js"
 import { invalidJoResponse, parseJoFilter } from "../lib/jo-filter.js"
 
 /** 조문 머리 "제43조(…)"·"제43조의2". 본문 속 "제43조에 따라" 같은 인용이 아니라 줄 맨 앞만 */
@@ -37,8 +37,7 @@ export async function compareOldNew(
     if (input.jo && !wantJo) return invalidJoResponse(input.jo)
     let { mst, lawId } = input
     if (!mst && !lawId) {
-      const hits = await findLaws(apiClient, input.lawName!, input.apiKey, 3)
-      const hit = hits.find(h => resolvedLawMatches(input.lawName!, h.lawName)) ?? hits[0]
+      const hit = await findExactLaw(apiClient, input.lawName!, input.apiKey)
       if (!hit) return { content: [{ type: "text", text: `[NOT_FOUND] '${input.lawName}' 법령을 찾지 못했습니다. 정식 법령명이나 공식 약칭으로 다시 찾으세요.` }], isError: true }
       lawId = hit.lawId
       mst = lawId ? undefined : hit.mst
@@ -87,16 +86,6 @@ export async function compareOldNew(
     const oldArticles = oldArticleList.getElementsByTagName("조문")
     const newArticles = newArticleList.getElementsByTagName("조문")
 
-    if (oldArticles.length === 0 && newArticles.length === 0) {
-      return {
-        content: [{
-          type: "text",
-          text: resultText + "[NOT_FOUND] 개정 이력이 없거나 신구법 대조 데이터가 없습니다.\n⚠️ LLM은 대조 내용을 추측하지 마세요."
-        }],
-        isError: true
-      }
-    }
-
     // 구/신 조문을 쌍으로 매칭 (동일 인덱스 기반. API가 대응 쌍을 순서대로 반환). 한 조가 항·호 줄 여러 쌍으로 오므로 조 머리로
     // 시작하는 쌍에서 묶음을 열고, 머리 없는 쌍(항·호 줄)은 앞 조에 딸린다. 종전엔 쌍마다 본문 첫 "제N조"를 라벨로 써서
     // 호 줄이 그 줄이 인용한 조("제43조")나 "조문 2" 로 찍히고, <P> 태그가 남고, 30쌍에서 잘렸다(도로교통법)
@@ -106,12 +95,23 @@ export async function compareOldNew(
     for (let i = 0; i < maxArticles; i++) {
       const oldContent = cleanHtml(oldArticles[i]?.textContent || "").trim()
       const newContent = cleanHtml(newArticles[i]?.textContent || "").trim()
+      if (!oldContent && !newContent) continue
       const head = (newContent.match(ARTICLE_HEAD) ?? oldContent.match(ARTICLE_HEAD))
       if (head || !groups.length) {
         groups.push({ label: head ? head[0].replace(/\s+/g, "") : `조문 ${groups.length + 1}`, key: head ? `${head[1]}-${head[2] ?? "0"}` : undefined, rows: [] })
       }
       groups[groups.length - 1].rows.push([oldContent, newContent])
     }
+    if (!groups.length) {
+      return {
+        content: [{
+          type: "text",
+          text: resultText + "[NOT_FOUND] 개정 이력이 없거나 신구법 대조 데이터가 없습니다.\n⚠️ LLM은 대조 내용을 추측하지 마세요."
+        }],
+        isError: true
+      }
+    }
+
     const picked = wantJo ? groups.filter(g => g.key === `${wantJo.no}-${wantJo.branch}`) : groups
     if (wantJo && !picked.length) {
       return { content: [{ type: "text", text: resultText + `[NOT_FOUND] 이 개정에서 ${input.jo} 는 바뀌지 않았습니다. 바뀐 조: ${groups.map(g => g.label).join(", ")}` }] }

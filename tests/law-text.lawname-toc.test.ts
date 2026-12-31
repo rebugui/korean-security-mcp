@@ -34,3 +34,37 @@ describe("get_law_text lawName·목차", () => {
     expect(part).not.toContain("제1조 조1\n")
   })
 })
+
+describe("본문 조회 시 법령명 구분", () => {
+  beforeEach(() => lawCache.clear())
+  it.each([
+    ["개보법 시행령", "개인정보 보호법"],
+    ["개인정보 보호법", "개인정보 보호법 시행규칙"],
+    ["위치정보법", "근로기준법"],
+  ])("%s 요청에 %s만 검색되면 본문까지 조회하지 않는다", async (lawName, other) => {
+    let calls = 0
+    const client = {
+      searchLaw: async () => searchXml.replace("근로기준법", other),
+      getLawText: async () => { calls++; return lawJson },
+    } as unknown as LawApiClient
+    const r = await getLawText(client, { lawName })
+    expect(calls).toBe(0)
+    expect(r.isError).toBe(true)
+    expect(r.content[0].text).toContain("[NOT_FOUND]")
+  })
+  it.each([
+    ["개보법 시행령", "개인정보 보호법 시행령"],
+    ["위치정보법", "위치정보의 보호 및 이용 등에 관한 법률"],
+    ["정보통신망법", "정보통신망 이용촉진 및 정보보호 등에 관한 법률"],
+  ])("%s 약칭은 %s 정식 명칭으로 조회한다", async (lawName, official) => {
+    const queries: string[] = []
+    const client = {
+      searchLaw: async (q: string) => { queries.push(q); return searchXml.replace("근로기준법", official) },
+      getLawText: async () => lawJson.replace("근로기준법", official),
+      fetchApi: async () => "<LawSearch/>",
+    } as unknown as LawApiClient
+    const r = await getLawText(client, { lawName })
+    expect(queries[0]).toBe(official)
+    expect(r.content[0].text).toContain("법령명: " + official)
+  })
+})

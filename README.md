@@ -99,6 +99,8 @@ node build/index.js --http --port 8000 --offline articles.sqlite
 
 ## 검증과 출처
 
-`npm test`로 원본 도구의 모의 응답, 기존 실무 질문 102개, SQLite 검증과 [안내서 질문 36개](docs/QUESTIONS.md)의 stdio 호출을 확인합니다. 질문표의 마지막 열은 답변을 검토할 때 쓰며 테스트는 근거 조문 연결을 평가합니다.
+`npm test`는 인증키 없이 실행합니다. 실무 질문 102개와 SQLite 처리를 검사하고, 실제 stdio 연결에서 [안내서 질문 36개](docs/QUESTIONS.md)와 USB 반출 질문 4개의 법령명과 조문을 대조합니다. 실시간 도구 4개는 모의 응답을 사용합니다.
+
+승인된 `LAW_OC`가 서버 환경에 있으면 `npm run verify:live`로 법제처 실시간 조회 4개를 따로 확인할 수 있습니다. 법제처 API 사용량이 차감될 수 있습니다. 키가 없으면 요청을 보내기 전에 종료합니다.
 
 법령 조회, 행정규칙, 신구조문 비교, 인용 검증 코드는 Chris의 [Korean Law MCP 4.15.75](https://github.com/chrisryugj/korean-law-mcp/tree/a6a47a0f6bd2fc2643f14108dc7f94f2978a598d)에서 가져왔습니다. 도구 등록과 요청 처리를 단순화하고 국내 정보보호 검색과 오프라인 저장 기능을 추가했습니다. [MIT 라이선스](LICENSE) · [원본 및 제3자 고지](NOTICE) · [공식 근거](docs/SOURCES.md)

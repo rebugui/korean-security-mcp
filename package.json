@@ -14,9 +14,10 @@
   "scripts": {
     "build": "tsc",
     "start": "node build/index.js",
-    "test": "npm run build && vitest run && node tests/stdio.mjs",
+    "test": "npm run build && vitest run && node tests/stdio.mjs && node tests/stdio-api.mjs",
     "prepack": "npm run build",
-    "snapshot": "npm run build && node scripts/snapshot.mjs"
+    "snapshot": "npm run build && node scripts/snapshot.mjs",
+    "verify:live": "npm run build && node tests/stdio-api.mjs --live"
   },
   "files": [
     "build",

@@ -18,7 +18,7 @@ import { formatDateDot } from "../lib/schemas.js"
 import { flattenAddendum, normalizeDate } from "./applicable-law.js"
 
 import { MAX_RESPONSE_SIZE, truncateResponse } from "../lib/schemas.js"
-import { findLaws, resolvedLawMatches } from "../lib/law-search.js"
+import { findExactLaw } from "../lib/law-search.js"
 
 export const GetLawTextSchema = z.object({
   mst: z.string().optional().describe("법령일련번호 (MST)"),
@@ -46,9 +46,8 @@ export async function getLawText(
 ): Promise<LawTextResponse> {
   try {
     if (!input.mst && !input.lawId && input.lawName) {
-      const hits = await findLaws(apiClient, input.lawName, input.apiKey, 3)
-      const hit = hits.find(h => resolvedLawMatches(input.lawName!, h.lawName)) ?? hits[0]
-      if (!hit) return { content: [{ type: "text", text: `[NOT_FOUND] '${input.lawName}' 법령을 찾지 못했습니다. 정식 법령명이나 공식 약칭으로 search_law 로 찾으세요.` }], isError: true }
+      const hit = await findExactLaw(apiClient, input.lawName, input.apiKey)
+      if (!hit) return { content: [{ type: "text", text: `[NOT_FOUND] '${input.lawName}' 법령을 찾지 못했습니다. 정식 법령명이나 공식 약칭으로 다시 찾으세요.` }], isError: true }
       // 법령ID 로 받는다. MST 는 그 공포본의 시행예정 시점 본문이 올 수 있다(도로교통법 2027-04-14)
       input = hit.lawId ? { ...input, lawId: hit.lawId } : { ...input, mst: hit.mst }
     }

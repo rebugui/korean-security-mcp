@@ -41,3 +41,26 @@ describe("compare_old_new 조 라벨", () => {
     expect(calls).toBe(0)
   })
 })
+
+describe("신구조문 대조 대상 확인", () => {
+  it("법률을 요청했는데 시행령만 검색되면 비교를 보류한다", async () => {
+    let calls = 0
+    const other = {
+      searchLaw: async () => "<LawSearch><law><법령명한글>개인정보 보호법 시행령</법령명한글><법령ID>123</법령ID></law></LawSearch>",
+      compareOldNew: async () => { calls++; return xml },
+    } as unknown as LawApiClient
+    const r = await compareOldNew(other, { lawName: "개인정보 보호법" })
+    expect(calls).toBe(0)
+    expect(r.isError).toBe(true)
+    expect(r.content[0].text).toContain("[NOT_FOUND]")
+  })
+  it("양쪽에 공백뿐인 조문을 신설과 삭제로 표시하지 않는다", async () => {
+    const blank = {
+      compareOldNew: async () => xml.replace(/<조문>.*?<\/조문>/g, "<조문><P>  </P></조문>"),
+    } as unknown as LawApiClient
+    const r = await compareOldNew(blank, { mst: "1" })
+    expect(r.isError).toBe(true)
+    expect(r.content[0].text).toContain("[NOT_FOUND]")
+    expect(r.content[0].text).not.toMatch(/신설|삭제/)
+  })
+})
