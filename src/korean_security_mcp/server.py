@@ -37,14 +37,25 @@ def search_regulation(query: str) -> list[dict]:
 def find_legal_basis(topic: str) -> list[dict]:
     """실무 용어에 연결된 검토 후보 조문을 반환한다. 적용 여부를 판정하지 않는다."""
     q = norm(topic)
-    citation = re.fullmatch(r"(.+?)제?([1-9][0-9]{0,3}조(?:의[1-9][0-9]?)?)(?:알려줘|조회|원문)?[?]?", q)
-    if citation:
-        instrument, number = citation.groups()
-        title = DOCUMENTS.get(instrument)
+    # 명시된 조문이 미등록이거나 여럿이면 주제어로 다른 조문을 추천하지 않는다.
+    # '매출 2조 원'은 제외하되 '제19조 원칙'이나 '29조 원문'은 유지한다.
+    citations = [
+        m for m in re.finditer(r"(?<!\d)(제\s*)?(\d+\s*조(?:\s*의\s*\d+)?)", topic)
+        if m.group(1) or not re.match(r"\s*원(?!문|칙)", topic[m.end():])
+    ]
+    if citations:
+        if len(citations) != 1:
+            return []
+        citation = citations[0]
+        prefix = topic[:citation.start()].rstrip().rstrip("」』").rstrip().casefold()
+        # '가상통신망법'의 끝을 '통신망법'으로 읽지 않도록 문서명 앞 경계를 확인한다.
+        title = next((t for name, t in DOCUMENTS.items()
+                      if re.search(r"(?<!\w)" + r"\s*".join(name) + r"$", prefix)), None)
+        number = norm(citation.group(2))
         if (title, number) not in SCOPES:
             return []
         row = article_ref(title, number)
-        row["review_hint"] = "등록 조문과 일치합니다. 시행일과 적용 조건을 원문에서 확인하세요."
+        row["review_hint"] = "조 단위로 연결합니다. 세부 항·호와 시행일, 적용 조건은 원문에서 확인하세요."
         return [row]
     if "시행령" in q or "시행규칙" in q:
         return []
