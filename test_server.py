@@ -77,3 +77,22 @@ def test_regulation_handoff(monkeypatch):
     assert "링크 전용" in result["status"] and "text" not in result
     with pytest.raises(ValueError):
         s.get_article(rule["title"], "제999조")
+
+
+@pytest.mark.parametrize(("query", "expected"), [
+    ("모바일 GPS 권한 허용", {s.NETWORK}),
+    ("앱 GPS 권한과 개인위치정보 수집", {s.NETWORK, s.LOCATION}),
+    ("회원 로그인 접속기록", set()),
+    ("모바일 요금제", set()),
+])
+def test_scope(query, expected):
+    assert {r["title"] for r in s.find_legal_basis(query)} == expected
+
+
+@pytest.mark.parametrize(("query", "expected"), [
+    ("앱 문자 읽기 동의", {s.NETWORK}),
+    ("회원별 위도·경도 수집", {s.LOCATION}),
+    ("주문자 주소 열람 내역 보존", {s.PRIVACY, s.RULE}),
+])
+def test_pm_followup(query, expected):
+    assert {r["title"] for r in s.find_legal_basis(query)} == expected

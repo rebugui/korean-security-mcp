@@ -25,10 +25,10 @@ LAWS = {
 }
 RULES = {RULE: ["안전조치", "접속기록", "로그 보관", "안전성 확보조치"]}
 TOPICS = [
-    (ACCESS_KEYS, NETWORK, "22조의2", "접근권한에 대한 동의"),
-    (LOCATION_KEYS, LOCATION, "18조", "개인위치정보의 수집"),
-    (["안전조치", "접속기록", "로그 보관", "안전성 확보"], PRIVACY, "29조", "안전조치의무"),
-    (["접속기록", "로그 보관"], RULE, "8조", "접속기록의 보관 및 점검"),
+    (NETWORK, "22조의2", "접근권한에 대한 동의"),
+    (LOCATION, "18조", "개인위치정보의 수집"),
+    (PRIVACY, "29조", "안전조치의무"),
+    (RULE, "8조", "접속기록의 보관 및 점검"),
 ]
 
 
@@ -43,16 +43,44 @@ def ref(title, article=""):
                 url="https://www.law.go.kr" + quote(path), status="참고 링크 · 시행일 및 적용 여부 원문 확인")
 
 
-def mobile_fallback(q):
-    """구체적인 의도가 없을 때만 모바일 두 분야를 함께 제시한다."""
-    return "모바일" in q and not any(norm(k) in q for k in ACCESS_KEYS + LOCATION_KEYS)
+def intents(q):
+    """질문에 나온 대상과 동작을 함께 확인해 검토할 법령을 좁힌다."""
+    def has(*words):
+        return any(word in q for word in words)
+
+    result = set()
+    device = has("앱", "휴대폰", "스마트폰", "단말", "모바일", "안드로이드", "ios")
+    permission = has("권한", "허용", "허락", "거부", "팝업")
+    access = has(*(norm(k) for k in ACCESS_KEYS)) or (
+        device and (permission or has("카메라", "사진첩", "마이크", "주소록", "연락처", "통화내역", "문자읽기", "문자메시지", "sms읽기")))
+    location = has("위치정보", "위치수집", "현재위치", "실시간위치", "위치를", "좌표",
+                   "이동경로", "뛴경로", "gps") or (has("위도", "경도") and has("수집", "저장", "좌표"))
+    if location and permission:
+        access = True
+        location = has("수집", "저장", "서버", "전송")
+    if access:
+        result.add(NETWORK)
+    if location:
+        result.add(LOCATION)
+    if q in {"모바일", "모바일관련법", "모바일보안"}:
+        result.update((NETWORK, LOCATION))
+
+    personal = has("개인정보", "고객", "회원", "환자", "급여", "주문자", "상담원", "주민등록번호", "인사시스템")
+    audit = has("접속기록", "로그보관", "접속이력", "조회기록", "조회이력", "조회한이력",
+                "열어봤", "열람내역", "열람기록", "열람이력", "작업을기록", "다운로드사유", "누가언제")
+    if audit and (personal or has("접속기록", "로그보관")) and not has("이용자로그인", "회원로그인"):
+        result.update((PRIVACY, RULE))
+    if has("안전조치", "안전성확보", "내부관리계획") or (personal and has(
+            "보호", "암호화", "잠금", "보안대책", "원격", "볼수없게", "접근통제")):
+        result.add(PRIVACY)
+    return result
 
 
 def search(query, catalog):
     q = norm(query)
+    selected = intents(q)
     return [ref(t) for t, aliases in catalog.items()
-            if q and (any(q in norm(a) or norm(a) in q for a in [t, *aliases])
-                      or (t in (NETWORK, LOCATION) and mobile_fallback(q)))]
+            if q and (t in selected or any(q in norm(a) for a in [t, *aliases]) or norm(t) in q or norm(aliases[0]) in q)]
 
 
 def resolve(name):
@@ -79,9 +107,8 @@ def search_regulation(query: str) -> list[dict]:
 @mcp.tool()
 def find_legal_basis(topic: str) -> list[dict]:
     """실무 용어에 연결된 검토 후보 조문을 반환한다. 적용 여부를 판정하지 않는다."""
-    q = norm(topic)
-    return [dict(ref(t, a), subject=s) for keys, t, a, s in TOPICS
-            if any(norm(k) in q for k in keys) or (t in (NETWORK, LOCATION) and mobile_fallback(q))]
+    selected = intents(norm(topic))
+    return [dict(ref(t, a), subject=s) for t, a, s in TOPICS if t in selected]
 
 
 def request(endpoint, target, **params):
