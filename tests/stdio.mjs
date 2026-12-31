@@ -37,6 +37,13 @@ const transfers = [
   ["개인정보가 없는 USB로 고객 명단을 복사해 반출하면 어떤 절차가 필요한가요?", "물리"],
   ["개인정보를 모두 삭제한 빈 USB도 반출 통제 대상인가요?", "보류"],
 ]
+// 개인정보위 안전성 확보조치 기준 안내서 99쪽, 고시 제9조제2항
+const updates = [
+  ["회원 정보를 처리하는 서버에 제조사가 취약점 패치를 공지하면 다음 정기 점검까지 미뤄도 되나요?", "방지"],
+  ["회원 정보를 처리하는 서버에 제조사가 기능 개선 패치를 공지하면 다음 정기 점검까지 미뤄도 되나요?", "보류"],
+  ["개인정보를 처리하지 않는 전시용 PC의 보안 업데이트를 미뤄도 되나요?", "보류"],
+  ["개인정보를 처리하는 업무용 PC의 보안 업데이트를 미뤄도 되나요?", "방지"],
+]
 const db = process.argv[2]
 const entry = process.argv[3] ?? "build/index.js"
 const httpClient = new Client({ name: "ksec-http-compare", version: "1" })
@@ -83,7 +90,7 @@ try {
   const documents = new Set()
   const saved = new Set()
   const questions = cases.map(([, id, topic, labels]) => [id, topic, labels])
-  for (const [topic, label] of transfers) questions.push([topic, topic, label])
+  for (const [topic, label] of [...transfers, ...updates]) questions.push([topic, topic, label])
   for (const [id, topic, labels] of questions) {
     const request = { name: "security_basis", arguments: { topic, include_text: true } }
     const result = await client.callTool(request)

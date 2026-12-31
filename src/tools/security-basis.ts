@@ -72,6 +72,22 @@ function mentionsPersonalData(q: string) {
     (/(신청인|지원자|임직원)/.test(q) && /서류|명단|신상|이력서|정보/.test(q)))
 }
 
+function concernsMalware(q: string) {
+  if (q === "악성프로그램방지") return true
+  const update = /보안(?:패치|업데이트|갱신)|취약점(?:수정|보완)?패치/.test(q)
+  if (!update && !/악성코드|악성프로그램|백신프로그램|보안소프트웨어|백신.{0,10}(?:갱신|업데이트|검사|설치|치료|최신)/.test(q)) return false
+
+  // 처리하지 않는 자료만 지운다. 다른 시스템의 처리나 패치 미적용은 남긴다.
+  const data = /(?:(?:고객|회원|환자|학생|가입자|직원)의?)?(?:개인정보|정보)[가를는도]?(?:전혀|하나도|일절)?/g
+  const absent = /^(?:없는|없음|들어있지않|포함하지않|미처리|미취급)/
+  const notHandled = /^(?:(?:처리|취급)를?(?:하지도?않|안하)|다루지도?않|안(?:처리하|취급하|다루))/
+  const remaining = q.replace(data, (item, offset) => {
+    const state = q.slice(offset + item.length)
+    return absent.test(state) || notHandled.test(state) ? " " : item
+  })
+  return mentionsPersonalData(remaining)
+}
+
 function mediaHasPersonalData(q: string) {
   // 부정된 자료만 제외한다. 새로 복사한 명단이나 다른 매체의 자료는 남긴다.
   const data = /(?:(?:고객|회원|환자|직원|학생|가입자)의?)?(?:개인정보|명단|연락처|정보)[이가을를은는]?/g
@@ -113,8 +129,7 @@ export function matchBasis(topic: string): Key[] {
   const logs = !ownActivity(q) && (/접속기록|로그보관/.test(q) || (personal &&
     (/열어봤|작업을기록|누가언제|(?:조회|열람|열어[본보봐]|접속|수정|검색|변경).{0,6}(?:기록|이력|흔적|내역|로그)/.test(q) ||
      (/다운로드|내려받/.test(q) && /사유|점검|조사|대량|이유|내역/.test(q)))))
-  const malware = q === "악성프로그램방지" || (personal &&
-    /악성코드|악성프로그램|백신프로그램|보안패치|보안업데이트|보안소프트웨어|백신.{0,10}(?:갱신|업데이트|검사|설치|치료|최신)/.test(q))
+  const malware = concernsMalware(q)
   const media = /외장(?:형)?(?:하드|ssd)|저장매체|usb|이동식디스크|보조기억장치/.test(q)
   const transfer = media && /반출|반입|밖으로|가져가|가져갈/.test(q)
   const physical = /물리적안전조치/.test(q) || (transfer && mediaHasPersonalData(q)) || (personal && (

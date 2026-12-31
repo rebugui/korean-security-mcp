@@ -115,3 +115,17 @@ test.each([
   ["위치 권한 팝업에서 GPS의 필요성을 어떻게 알려야 하나요?", ["permission", "permissionDecree"]],
   ["수집한 회원 좌표를 가족에게 전송하면 통보해야 하나요?", ["locationUse"]],
 ] as const)("위치정보 처리 단계 · %s", (query, expected) => expect(matchBasis(query)).toEqual(expected))
+
+// 개인정보위 안전성 확보조치 기준 안내서 99쪽 · 고시 제9조제2항
+test.each([
+  ["개인정보처리시스템에 대해 제조사가 긴급 보안 갱신을 공지하면 즉시 적용해야 하나요?", true],
+  ["고객정보를 처리하는 서버의 OS 제작사가 보안 취약점 패치를 공지했습니다. 다음 정기 점검까지 기다려도 될까요?", true],
+  ["회원 정보를 처리하는 PC에서 보안 패치를 적용하지 않아도 되나요?", true],
+  ["개인정보를 처리하지 않는 PC와 회원 정보를 처리하는 서버의 보안 업데이트 시점은?", true],
+  ["개인정보 처리를 하지 않는 PC의 보안 패치 시점은?", false],
+  ["개인정보 미처리 서버도 보안 업데이트를 해야 하나요?", false],
+  ["개인정보를 처리하지도 않는 PC의 보안 업데이트 시점은?", false],
+  ["회원 정보를 안 다루는 전시용 PC의 취약점 패치 시점은?", false],
+] as const)("보안 업데이트 · %s", (query, relevant) => {
+  expect(matchBasis(query)).toEqual(relevant ? ["privacy", "privacyDecree", "malware"] : [])
+})
