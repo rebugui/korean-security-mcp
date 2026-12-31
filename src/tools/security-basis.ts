@@ -52,13 +52,18 @@ function ownActivity(q: string) {
 // 이용자·이용약관은 이용 행위를 가리키지 않는다. 이미 수집한 자료의 이용과
 // 수집 동의 자체를 함께 묻는 경우에도 단계별 근거를 구분한다.
 function locationStages(q: string, permissionOnly: boolean): Key[] {
-  const action = q.replace(/이용자|이용약관|서비스제공자|제공업체/g, "")
-  const use = /위치정보(?:의|를)?이용|이용동의|이용하려|활용/.test(action) ||
+  // 행위 자체의 부정만 가린다. "제공 동의를 받지 않고"나 다른 절의 이용은 남긴다.
+  const excluded = /(?:제3자(?:에게|한테|에|로)?(?:는|도)?(?:별도로|따로|이를|직접)?)?(?:수집|이용|활용|제공|공유|전송|전달)(?:은|을|도|이)?(?:하지(?:는|도)?않|없(?:이|고|는))/g
+  const stages = q.replace(excluded, " ")
+  const action = stages.replace(/이용자|이용약관|서비스제공자|제공업체/g, "")
+  const use = /위치정보(?:의|를)?이용|서비스에이용|이용동의|이용하려|이용만|활용/.test(action) ||
     (action.includes("위치기반서비스사업자") && /추천|이용|제공/.test(action))
   const share = /제3자|제공사실|제공동의|제공통보|공유|에게(?:도)?(?:전송|전달|제공|보내)|위치정보(?:를|의)?제공/.test(action)
-  const collection = /수집(?!한|된|해둔|하여둔|이후|후)|직접모으/.test(q)
+  const collection = /수집(?!한|된|해둔|하여둔|이후|후)|직접모으/.test(stages)
   if (use || share) return collection ? ["location", "locationUse"] : ["locationUse"]
-  if (permissionOnly && !/수집|저장|전송|서버/.test(q)) return []
+  // 부정한 행위만 남은 질문에 기본값인 수집 조문을 붙이지 않는다.
+  if (stages !== q && !collection && !stages.includes("수집")) return []
+  if (permissionOnly && !/수집|저장|전송|서버/.test(stages)) return []
   return ["location"]
 }
 
