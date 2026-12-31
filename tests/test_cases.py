@@ -4,7 +4,7 @@ from urllib.parse import unquote
 
 import pytest
 
-import server as s
+from korean_security_mcp import server as s
 
 
 ARTICLES = {
@@ -15,7 +15,7 @@ ARTICLES = {
 }
 CASES = [
     line.split("\t") for line in
-    Path(__file__).with_name("cases.tsv").read_text(encoding="utf-8").splitlines()
+    Path(__file__).parent.joinpath("data", "cases.tsv").read_text(encoding="utf-8").splitlines()
 ]
 
 

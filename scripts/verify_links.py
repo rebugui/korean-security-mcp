@@ -1,7 +1,7 @@
-"""Manual online check. Run with uv run --with playwright python verify_links.py."""
+"""Manual online check. Run with uv run --with playwright python scripts/verify_links.py."""
 from playwright.sync_api import sync_playwright
 
-from server import DETAILS, TOPICS, ref
+from korean_security_mcp.server import DETAILS, TOPICS, ref
 
 
 def main():

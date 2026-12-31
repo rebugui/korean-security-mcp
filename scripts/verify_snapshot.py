@@ -7,7 +7,7 @@ from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 from mcp.client.streamable_http import streamable_http_client
 
-from server import DETAILS, TOPICS, PRIVACY
+from korean_security_mcp.server import DETAILS, TOPICS, PRIVACY
 
 
 async def inspect_session(reader, writer):

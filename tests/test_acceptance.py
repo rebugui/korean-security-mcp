@@ -2,9 +2,9 @@ from pathlib import Path
 import pytest
 from test_cases import ARTICLES, CASES
 from test_holdout import HOLDOUT
-from server import find_legal_basis, get_article, norm
+from korean_security_mcp.server import find_legal_basis, get_article, norm
 
-QUESTIONS = [line.split("\t") for line in Path(__file__).with_name("acceptance.tsv").read_text().splitlines()]
+QUESTIONS = [line.split("\t") for line in Path(__file__).parent.joinpath("data", "acceptance.tsv").read_text().splitlines()]
 
 
 def test_distinct():
@@ -28,7 +28,7 @@ def test_path(code, query, monkeypatch):
 
 
 def test_all_scopes(monkeypatch):
-    import server
+    from korean_security_mcp import server
 
     monkeypatch.delenv("LAW_OC", raising=False)
     for title, number, _ in server.TOPICS + server.DETAILS:
@@ -37,7 +37,7 @@ def test_all_scopes(monkeypatch):
         assert row["scope"] == server.ref(title, number)["scope"]
 
 
-RELEASE = [line.split("\t") for line in Path(__file__).with_name("release_eval.tsv").read_text().splitlines()]
+RELEASE = [line.split("\t") for line in Path(__file__).parent.joinpath("data", "release_eval.tsv").read_text().splitlines()]
 
 
 def test_release_set():

@@ -10,8 +10,8 @@ from mcp.server.fastmcp import FastMCP
 import pytest
 import uvicorn
 
-import ksec_http
-import server
+from korean_security_mcp import http as ksec_http
+from korean_security_mcp import server
 
 
 @asynccontextmanager

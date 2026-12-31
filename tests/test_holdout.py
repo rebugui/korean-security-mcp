@@ -4,12 +4,12 @@ from pathlib import Path
 
 import pytest
 
-import server as s
+from korean_security_mcp import server as s
 from test_cases import ARTICLES, CASES
 
 HOLDOUT = [
     line.split("\t")
-    for line in Path(__file__).with_name("holdout.tsv").read_text(encoding="utf-8").splitlines()
+    for line in Path(__file__).parent.joinpath("data", "holdout.tsv").read_text(encoding="utf-8").splitlines()
 ]
 
 

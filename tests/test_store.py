@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 import pytest
 
-from ksec_store import read_article, read_history, write_snapshot
+from korean_security_mcp.store import read_article, read_history, write_snapshot
 
 TITLE = "정보통신망 이용촉진 및 정보보호 등에 관한 법률"
 ARTICLE = "제22조의2"
@@ -72,7 +72,7 @@ def test_bad_refresh_preserves_snapshot(tmp_path, articles, histories):
 def test_failed_replace_preserves_previous(tmp_path):
     path = tmp_path / "law.sqlite"
     write_snapshot(path, [ITEM], [HISTORY])
-    with patch("ksec_store.os.replace", side_effect=PermissionError), pytest.raises(PermissionError):
+    with patch("korean_security_mcp.store.os.replace", side_effect=PermissionError), pytest.raises(PermissionError):
         write_snapshot(path, [dict(ITEM, text="변경")], [])
     assert read_article(path, TITLE, ARTICLE)["text"] == ITEM["text"]
     assert list(tmp_path.iterdir()) == [path]

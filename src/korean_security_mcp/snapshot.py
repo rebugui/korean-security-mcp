@@ -14,7 +14,7 @@ def version(header):
 
 
 def capture(path, catalog, article_ref):
-    from ksec_store import write_snapshot
+    from korean_security_mcp.store import write_snapshot
     try:
         from playwright.sync_api import sync_playwright, Error
     except ImportError:

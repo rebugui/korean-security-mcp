@@ -1,8 +1,8 @@
 
 import pytest
-import server as s
-from ksec_snapshot import version
-from ksec_store import write_snapshot
+from korean_security_mcp import server as s
+from korean_security_mcp.snapshot import version
+from korean_security_mcp.store import write_snapshot
 
 
 def test_dates():

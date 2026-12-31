@@ -1,7 +1,7 @@
 """Freeze the independent PRODUCT.md review and check nearby false positives."""
 import pytest
 
-import server as s
+from korean_security_mcp import server as s
 from test_cases import ARTICLES
 
 REVIEW = [

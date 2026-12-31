@@ -14,20 +14,18 @@ dev = [
 ]
 
 [project.scripts]
-korean-security-mcp = "korean_security_mcp:main"
+korean-security-mcp = "korean_security_mcp.server:main"
 
 [build-system]
 requires = ["hatchling>=1.27,<2"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-bypass-selection = true
-
-[tool.hatch.build.targets.wheel.force-include]
-"server.py" = "korean_security_mcp.py"
-"ksec_http.py" = "ksec_http.py"
-"ksec_store.py" = "ksec_store.py"
-"ksec_snapshot.py" = "ksec_snapshot.py"
+packages = ["src/korean_security_mcp"]
 
 [tool.hatch.build.targets.sdist]
-include = ["server.py", "ksec_snapshot.py", "ksec_http.py", "ksec_store.py", "README.md", "assets/logo.svg", "SOURCES.md", "pyproject.toml"]
+include = ["src", "server.py", "README.md", "assets", "docs", "scripts", "tests", "pyproject.toml", "uv.lock"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

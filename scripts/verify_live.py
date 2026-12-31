@@ -2,7 +2,7 @@
 import os
 import sys
 
-from server import RULE, TOPICS, get_article, check_amendments
+from korean_security_mcp.server import RULE, TOPICS, get_article, check_amendments
 
 
 def main():

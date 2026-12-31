@@ -3,7 +3,7 @@ from urllib.parse import unquote
 
 import pytest
 
-import server as s
+from korean_security_mcp import server as s
 
 
 @pytest.fixture(autouse=True)

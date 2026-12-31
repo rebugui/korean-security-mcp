@@ -2,7 +2,7 @@
 import httpx
 import pytest
 
-import server as s
+from korean_security_mcp import server as s
 
 
 LIST = """<LawSearch>
