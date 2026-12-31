@@ -1,14 +1,14 @@
 """Manual online check. Run with uv run --with playwright python verify_links.py."""
 from playwright.sync_api import sync_playwright
 
-from server import TOPICS, ref
+from server import DETAILS, TOPICS, ref
 
 
 def main():
     failures = []
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(channel="chrome", headless=True)
-        for title, number, subject in TOPICS:
+        for title, number, subject in TOPICS + DETAILS:
             page = browser.new_page(viewport={"width": 1280, "height": 800})
             label = f"제{number}({subject})"
             try:

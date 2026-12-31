@@ -43,7 +43,9 @@ def test_live_mock(monkeypatch):
         return httpx.Response(200, content=data.encode(), request=httpx.Request("GET", url))
     monkeypatch.setattr(s.httpx, "get", mock)
     assert s.get_article("망법", "제22조의2")["text"] == "예시\n본문"
-    assert s.check_amendments("망법")["history"][0]["공포일자"] == "20260101"
+    result = s.check_amendments("망법")
+    assert result["current"][0]["공포일자"] == "20260101"
+    assert result["history"] == []
     with pytest.raises(ValueError):
         s.get_article("개보법", "제29조")
 
