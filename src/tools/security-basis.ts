@@ -102,11 +102,29 @@ function hasPersonalContents(q: string) {
   return mentionsPersonalData(contents.replace(roles, " "))
 }
 
+// 직함이나 근무 부서만으로 자료에 개인정보가 있다고 추정하지 않는다.
+const dataContext = /개인정보(?:처리시스템|처리방침)|고객센터|(?:개인정보취급자|개인정보처리자|개인정보보호책임자|상담원)(?!의?(?:명단|이름|이메일|연락처|전화번호|인적사항))/g
+
+// 제10조제2항은 서류에 실제로 적힌 정보를 기준으로 한다.
+function paperStorage(q: string) {
+  if (!/서류|신청서|출력물|문서|계약서|인쇄물|명단|대장|명부|이력서/.test(q)) return undefined
+  if (!/금고|캐비닛|책상|선반|서랍|잠금|잠가|잠그|시건|열쇠/.test(q)) return undefined
+  if (/전자문서|파일|엑셀|pdf/.test(q) && !/종이|인쇄|출력/.test(q)) return undefined
+
+  // 빈 양식 뒤에 새로 기재한 정보는 남긴다.
+  const empty = /개인정보[가는를]?(?:전혀|하나도)?(?:없는|없던|(?:포함되|포함하|들어있|기재되)지않은)/g
+  const contents = q.replace(dataContext, " ")
+    .replace(/(?:고객|회원|학생|환자)(?:신청서|명단|서류|명부)에[는도]?(?=개인정보[가는]?(?:전혀|하나도)?없)/g, " ")
+    .replace(empty, "빈")
+    .replace(/(?:고객|회원|학생|환자)용|(?:빈|미작성|작성하지않은)(?:고객|회원|환자|학생)?(?:신청서|서류|명단|대장|명부|양식)/g, " ")
+  return hasPersonalContents(contents) ||
+    /(?:성명|이름)(?:과|및|,)?(?:전화번호|연락처|휴대전화번호)[이가]?(?:적힌|기재된|인쇄된|담긴)/.test(contents) ||
+    /(?:이름|성명|연락처|전화번호)[을를](?:적어|기재해|작성해|적은|기재한)/.test(contents)
+}
+
 function concernsDownload(q: string) {
   if (!/다운로드|내려받/.test(q) || !/사유|점검|조사|대량|이유|내역|(?:사후|후속)조치|사후처리절차|내부관리계획/.test(q)) return false
-  // 직함이나 근무 부서만으로 내려받은 자료에 개인정보가 있다고 추정하지 않는다.
-  const context = /개인정보(?:처리시스템|처리방침)|고객센터|(?:개인정보취급자|개인정보처리자|개인정보보호책임자|상담원)(?!의?(?:명단|이름|이메일|연락처|전화번호|인적사항))/g
-  return hasPersonalContents(q.replace(context, " "))
+  return hasPersonalContents(q.replace(dataContext, " "))
 }
 
 export function matchBasis(topic: string): Key[] {
@@ -138,13 +156,13 @@ export function matchBasis(topic: string): Key[] {
   const malware = concernsMalware(q)
   const media = /외장(?:형)?(?:하드|ssd)|저장매체|usb|이동식디스크|보조기억장치/.test(q)
   const transfer = media && /반출|반입|밖으로|가져가|가져갈/.test(q)
-  const physical = /물리적안전조치/.test(q) || (transfer && hasPersonalContents(q)) || (personal && (
+  const paper = paperStorage(q)
+  const physical = paper || /물리적안전조치/.test(q) || (transfer && hasPersonalContents(q)) || (personal && (
     /출입통제|출입관리/.test(q) ||
     (media && !transfer && /통제|도난|보안|분실|잠금|보관/.test(q)) ||
-    (/서류|신청서|출력물|문서|계약서|인쇄물/.test(q) && /금고|캐비닛|책상|선반|서랍|잠금|시건|열쇠/.test(q)) ||
     (/전산실|자료보관실|문서고|서버실/.test(q) && /들어|출입|방문|입실/.test(q))))
   const privacy = /안전조치|안전성확보|내부관리계획/.test(q) || (personal &&
-    (/보호|암호화|잠금|보안대책|원격|볼수없게|접근통제|출입을통제|방화벽/.test(q) ||
+    ((paper === undefined && /잠금/.test(q)) || /보호|암호화|보안대책|원격|볼수없게|접근통제|출입을통제|방화벽/.test(q) ||
     (/재해|재난|장애|백업/.test(q) && /복구|대비/.test(q))))
   if (privacy || logs || malware || physical) result.push("privacy", "privacyDecree")
   if (logs) result.push("logs")

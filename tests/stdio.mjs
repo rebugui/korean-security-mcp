@@ -51,6 +51,13 @@ const downloads = [
   ["상담원이 고객 정보를 다운로드한 경우 사유를 확인해야 하나요?", "기록"],
   ["상담원이 공개 상품 목록을 다운로드한 경우 사유를 확인해야 하나요?", "보류"],
 ]
+// 개인정보위 안전성 확보조치 기준 안내서 101쪽, 고시 제10조제2항
+const papers = [
+  ["고객 이름과 전화번호가 적힌 신청서를 잠금장치가 있는 곳에 보관해야 하나요?", "물리"],
+  ["개인정보가 없는 빈 신청서를 잠금장치가 있는 곳에 보관해야 하나요?", "보류"],
+  ["고객 연락처가 적힌 종이 명단은 퇴근할 때 서랍에 넣고 잠가야 하나요?", "물리"],
+  ["공개 상품 가격만 적힌 종이 명단은 퇴근할 때 서랍에 넣고 잠가야 하나요?", "보류"],
+]
 const db = process.argv[2]
 const entry = process.argv[3] ?? "build/index.js"
 const httpClient = new Client({ name: "ksec-http-compare", version: "1" })
@@ -97,7 +104,7 @@ try {
   const documents = new Set()
   const saved = new Set()
   const questions = cases.map(([, id, topic, labels]) => [id, topic, labels])
-  for (const [topic, label] of [...transfers, ...updates, ...downloads]) questions.push([topic, topic, label])
+  for (const [topic, label] of [...transfers, ...updates, ...downloads, ...papers]) questions.push([topic, topic, label])
   for (const [id, topic, labels] of questions) {
     const request = { name: "security_basis", arguments: { topic, include_text: true } }
     const result = await client.callTool(request)
