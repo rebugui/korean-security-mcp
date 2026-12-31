@@ -16,15 +16,17 @@ PRIVACY = "개인정보 보호법"
 NETWORK = "정보통신망 이용촉진 및 정보보호 등에 관한 법률"
 LOCATION = "위치정보의 보호 및 이용 등에 관한 법률"
 RULE = "개인정보의 안전성 확보조치 기준"
+ACCESS_KEYS = ["앱 권한", "앱 접근", "접근권한", "카메라 권한"]
+LOCATION_KEYS = ["위치정보", "위치 수집", "GPS"]
 LAWS = {
     PRIVACY: ["개보법", "개인정보보호법", "PIPA", "안전조치", "접속기록"],
-    NETWORK: ["정보통신망법", "통신망법", "망법", "모바일", "앱 권한", "접근권한"],
-    LOCATION: ["위치정보법", "개인위치정보", "모바일", "GPS"],
+    NETWORK: ["정보통신망법", "통신망법", "망법", *ACCESS_KEYS],
+    LOCATION: ["위치정보법", "개인위치정보", *LOCATION_KEYS],
 }
 RULES = {RULE: ["안전조치", "접속기록", "로그 보관", "안전성 확보조치"]}
 TOPICS = [
-    (["앱 권한", "앱 접근", "접근권한", "모바일", "카메라 권한"], NETWORK, "22조의2", "접근권한에 대한 동의"),
-    (["위치정보", "위치 수집", "GPS", "모바일"], LOCATION, "18조", "개인위치정보의 수집"),
+    (ACCESS_KEYS, NETWORK, "22조의2", "접근권한에 대한 동의"),
+    (LOCATION_KEYS, LOCATION, "18조", "개인위치정보의 수집"),
     (["안전조치", "접속기록", "로그 보관", "안전성 확보"], PRIVACY, "29조", "안전조치의무"),
     (["접속기록", "로그 보관"], RULE, "8조", "접속기록의 보관 및 점검"),
 ]
@@ -41,10 +43,16 @@ def ref(title, article=""):
                 url="https://www.law.go.kr" + quote(path), status="참고 링크 · 시행일 및 적용 여부 원문 확인")
 
 
+def mobile_fallback(q):
+    """구체적인 의도가 없을 때만 모바일 두 분야를 함께 제시한다."""
+    return "모바일" in q and not any(norm(k) in q for k in ACCESS_KEYS + LOCATION_KEYS)
+
+
 def search(query, catalog):
     q = norm(query)
     return [ref(t) for t, aliases in catalog.items()
-            if q and any(q in norm(a) or norm(a) in q for a in [t, *aliases])]
+            if q and (any(q in norm(a) or norm(a) in q for a in [t, *aliases])
+                      or (t in (NETWORK, LOCATION) and mobile_fallback(q)))]
 
 
 def resolve(name):
@@ -71,8 +79,9 @@ def search_regulation(query: str) -> list[dict]:
 @mcp.tool()
 def find_legal_basis(topic: str) -> list[dict]:
     """실무 용어에 연결된 검토 후보 조문을 반환한다. 적용 여부를 판정하지 않는다."""
+    q = norm(topic)
     return [dict(ref(t, a), subject=s) for keys, t, a, s in TOPICS
-            if any(norm(k) in norm(topic) for k in keys)]
+            if any(norm(k) in q for k in keys) or (t in (NETWORK, LOCATION) and mobile_fallback(q))]
 
 
 def request(endpoint, target, **params):
@@ -98,7 +107,11 @@ def matches(title, target):
 
 @mcp.tool()
 def get_article(law: str, article: str) -> dict:
-    """법률 조문 링크를 제공하고 LAW_OC가 있으면 공포일 기준 원문을 조회한다. 예: 정보통신망법, 제22조의2."""
+    """법률과 안전성 확보조치 기준 제8조 링크 제공. LAW_OC 설정 시 법률만 공포일 기준 본문 조회. 예: 정보통신망법, 제22조의2."""
+    if norm(law) == norm(RULE):
+        if norm(article) not in ("제8조", "8조"):
+            raise ValueError("이 고시는 제8조 링크만 지원합니다.")
+        return dict(ref(RULE, "8조"), status="고시 링크 전용 · 본문과 시행일은 국가법령정보센터에서 확인")
     title = resolve(law)
     m = re.fullmatch(r"제?([1-9][0-9]{0,3})조(?:의([1-9][0-9]?))?", norm(article))
     if not m:

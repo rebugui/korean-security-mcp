@@ -57,3 +57,23 @@ def test_stdio():
             res = await client.call_tool("find_legal_basis", {"topic": "모바일"})
             assert not res.isError and "제22조의2" in str(res.content)
     asyncio.run(run())
+
+
+@pytest.mark.parametrize(("query", "expected"), [
+    ("모바일 앱 카메라 권한", {(s.NETWORK, "제22조의2")}),
+    ("GPS", {(s.LOCATION, "제18조")}),
+    ("모바일", {(s.NETWORK, "제22조의2"), (s.LOCATION, "제18조")}),
+])
+def test_mobile_intent(query, expected):
+    assert {(r["title"], r["article"]) for r in s.find_legal_basis(query)} == expected
+    assert {r["title"] for r in s.search_security_law(query)} == {title for title, _ in expected}
+
+
+def test_regulation_handoff(monkeypatch):
+    monkeypatch.setenv("LAW_OC", "unused")
+    rule = next(r for r in s.find_legal_basis("접속기록 보관 기간과 점검 주기는?") if r["kind"] == "행정규칙")
+    result = s.get_article(rule["title"], rule["article"])
+    assert result["url"] == rule["url"]
+    assert "링크 전용" in result["status"] and "text" not in result
+    with pytest.raises(ValueError):
+        s.get_article(rule["title"], "제999조")
