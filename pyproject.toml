@@ -1,10 +1,11 @@
 [project]
 name = "korean-security-mcp"
-version = "0.1.0"
+version = "0.2.0"
 requires-python = ">=3.12"
 dependencies = [
+    "uvicorn>=0.35,<1",
     "httpx>=0.29.0",
-    "mcp>=1.12,<2",
+    "mcp>=1.30,<2",
 ]
 
 [dependency-groups]
@@ -24,6 +25,9 @@ bypass-selection = true
 
 [tool.hatch.build.targets.wheel.force-include]
 "server.py" = "korean_security_mcp.py"
+"ksec_http.py" = "ksec_http.py"
+"ksec_store.py" = "ksec_store.py"
+"ksec_snapshot.py" = "ksec_snapshot.py"
 
 [tool.hatch.build.targets.sdist]
-include = ["server.py", "README.md", "SOURCES.md", "pyproject.toml"]
+include = ["server.py", "ksec_snapshot.py", "ksec_http.py", "ksec_store.py", "README.md", "SOURCES.md", "pyproject.toml"]

@@ -1,4 +1,6 @@
 """한국 정보보안 법령 탐색용 로컬 MCP."""
+import argparse
+from pathlib import Path
 import logging
 import os
 import re
@@ -10,6 +12,7 @@ import httpx
 from mcp.server.fastmcp import FastMCP
 
 mcp = FastMCP("korean-security-mcp")
+OFFLINE_DB: Path | None = None
 # 법제처 OC가 URL에 들어가므로 요청 로그를 남기지 않는다.
 logging.getLogger("httpx").setLevel(logging.WARNING)
 
@@ -61,7 +64,7 @@ def ref(title, article=""):
     kind = "행정규칙" if title in RULES else ("시행령" if title.endswith(" 시행령") else "법령")
     path = ("/행정규칙/" if kind == "행정규칙" else "/법령/") + norm(title) + (f"/제{article}" if article else "")
     scope = SCOPES.get((title, article), "사전 검토 범위 밖 · 조문 존재 및 적용 여부 확인 필요" if article else "문서 단위 탐색")
-    return dict(title=title, kind=kind, scope=scope, article=f"제{article}" if article else "",
+    return dict(source="법제처 국가법령정보센터", title=title, kind=kind, scope=scope, article=f"제{article}" if article else "",
                 url="https://www.law.go.kr" + quote(path), status="참고 링크 · 시행일 및 적용 여부 원문 확인")
 
 
@@ -236,6 +239,8 @@ def find_legal_basis(topic: str) -> list[dict]:
 
 def request(endpoint, target, **params):
     """법제처 연혁 목록은 HTML, 공포일 목록·조문은 XML을 요청한다."""
+    if OFFLINE_DB is not None:
+        raise ValueError("오프라인 모드에서는 외부 요청을 사용할 수 없습니다.")
     key = os.getenv("LAW_OC", "").strip()
     if not key:
         raise ValueError("법제처 실시간 조회에는 LAW_OC가 필요합니다.")
@@ -304,14 +309,26 @@ def _article_number(unit):
     return None
 
 
+def offline_article(result):
+    from ksec_store import read_article
+    stored = read_article(OFFLINE_DB, result["title"], result["article"])
+    if not stored:
+        return dict(result, offline=True, status="오프라인 DB에 본문 없음 · 링크만 제공")
+    for key in ("text", "effective", "law_effective", "promulgated", "offline", "synced_at", "status"):
+        result[key] = stored.get(key)
+    return result
+
+
 @mcp.tool()
 def get_article(law: str, article: str) -> dict[str, Any]:
-    """법률과 등록 시행령·고시 조문 링크 제공. LAW_OC 설정 시 법률만 공포일 기준 본문 조회."""
+    """법률·시행령·고시 링크와 검토 범위. 오프라인은 저장 시점 본문, LAW_OC 서버는 법률 본문 조회."""
     law = DOCUMENTS.get(norm(law), law)
     for name, label, _ in [*DETAILS, *TOPICS]:
         if name in LAWS or norm(law) != norm(name):
             continue
         if norm(article) in (label, "제" + label):
+            if OFFLINE_DB is not None:
+                return offline_article(article_ref(name, label))
             return dict(article_ref(name, label), status="링크 전용 · 본문과 시행일은 국가법령정보센터에서 확인")
     if norm(law) in {norm(name) for name, _, _ in DETAILS}:
         raise ValueError("등록된 시행령·고시 조문만 지원합니다.")
@@ -321,6 +338,8 @@ def get_article(law: str, article: str) -> dict[str, Any]:
         raise ValueError("제29조 또는 제22조의2 형식으로 입력하세요.")
     number, sub = map(int, m.groups("0"))
     result = article_ref(title, f"{number}조" + (f"의{sub}" if sub else ""))
+    if OFFLINE_DB is not None:
+        return offline_article(result)
     if not os.getenv("LAW_OC", "").strip():
         return result
     ids = {(row.findtext("법령ID") or "").strip() for row in matches(title)}
@@ -394,9 +413,15 @@ def _history_rows(html, title):
 
 @mcp.tool()
 def check_amendments(law: str) -> dict[str, Any]:
-    """LAW_OC로 공포일 기준 법령 정보와 연혁 검색 첫 100건의 확인 가능한 날짜를 구분해 제공한다."""
+    """공포일과 시행일을 구분한다. 연혁 포함 DB 또는 LAW_OC 서버가 필요하며 미확인은 개정 없음이 아니다."""
     title = resolve(law)
     result = ref(title)
+    if OFFLINE_DB is not None:
+        from ksec_store import read_history
+        stored = read_history(OFFLINE_DB, title)
+        if not stored:
+            raise ValueError("저장된 연혁이 없습니다. 개정 없음으로 해석하지 마세요.")
+        return {**result, **stored, "url": result["url"]}
     if not os.getenv("LAW_OC", "").strip():
         raise ValueError(f"실시간 조회에는 LAW_OC가 필요합니다. 국가법령정보센터 연혁 메뉴를 확인하세요. {result['url']}")
     rows = matches(title)
@@ -422,8 +447,65 @@ def check_amendments(law: str) -> dict[str, Any]:
     return result
 
 
+def sync_snapshot(path):
+    """등록 법률의 조문 3개와 연혁을 모두 검증한 뒤 교체한다."""
+    from ksec_store import write_snapshot
+
+    if not os.getenv("LAW_OC", "").strip():
+        raise ValueError("동기화에는 운영자의 LAW_OC가 필요합니다.")
+    articles, histories = [], []
+    for title, article, subject in TOPICS:
+        if title not in LAWS:
+            continue
+        row = get_article(title, article)
+        if norm(subject) not in norm(row.get("text", "")):
+            raise ValueError(f"{title} 조문 제목을 확인할 수 없어 갱신을 중단합니다.")
+        history = check_amendments(title)
+        if not history.get("history"):
+            raise ValueError(f"{title} 연혁 미확인. 기존 DB를 유지합니다.")
+        articles.append(row)
+        histories.append(history)
+    return write_snapshot(path, articles, histories)
+
+
 def main():
-    mcp.run(transport="stdio")
+    global OFFLINE_DB
+    parser = argparse.ArgumentParser(description="한국 정보보안 법령 MCP · 기본 stdio")
+    parser.add_argument("--http", action="store_true", help="127.0.0.1에서 Streamable HTTP 제공")
+    parser.add_argument("--port", type=int, default=8000)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--offline", type=Path, metavar="DB", help="SQLite 사본만 읽고 외부 요청 금지")
+    mode.add_argument("--sync", type=Path, metavar="DB", help="법제처 데이터 갱신 후 종료")
+    mode.add_argument("--snapshot", type=Path, metavar="DB", help="공식 웹사이트에서 개인용 조문 8개 저장 (Chrome 필요)")
+    args = parser.parse_args()
+    if args.snapshot:
+        if args.http:
+            parser.error("스냅샷 생성과 서버는 따로 실행하세요.")
+        from ksec_snapshot import capture
+        try:
+            print("UTC", capture(args.snapshot.expanduser(), TOPICS + DETAILS, article_ref))
+        except (ValueError, OSError) as exc:
+            parser.error(str(exc))
+        return
+    if args.sync:
+        if args.http:
+            parser.error("동기화와 서버는 따로 실행하세요.")
+        try:
+            print("UTC", sync_snapshot(args.sync.expanduser()))
+        except (ValueError, OSError) as exc:
+            parser.error(str(exc))
+        return
+    if args.offline:
+        OFFLINE_DB = args.offline.expanduser()
+        if not OFFLINE_DB.is_file():
+            parser.error("오프라인 DB가 없습니다. --sync로 준비한 사본을 지정하세요.")
+    if args.http:
+        from ksec_http import run_http
+        if not 1 <= args.port <= 65535:
+            parser.error("포트는 1~65535 범위여야 합니다.")
+        run_http(mcp, args.port)
+    else:
+        mcp.run(transport="stdio")
 
 
 if __name__ == "__main__":
