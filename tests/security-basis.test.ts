@@ -55,6 +55,24 @@ test.each([
   ["인사 담당자가 급여 시스템에서 다른 직원의 급여명세서를 조회한 접속기록도 보관해야 하나요?", ["privacy", "privacyDecree", "logs"]],
 ] as const)("접속기록의 행위자 · %s", (query, expected) => expect(matchBasis(query)).toEqual(expected))
 
+// 개인정보위 안전성 확보조치 기준 안내서(2026.11) 94~95쪽, 고시 제8조제2항
+const downloadBasis = ["privacy", "privacyDecree", "logs"]
+test.each([
+  ["개인정보취급자가 내려받은 고객 명단의 사후조치 절차는 어떻게 정하나요?", downloadBasis],
+  ["직원이 환자 명단을 다운로드한 상황은 내부 관리계획에 어떻게 반영하나요?", downloadBasis],
+  ["상담원이 고객센터에서 공개 설명서를 대량 다운로드한 내역을 점검해야 하나요?", []],
+  ["개인정보취급자가 공개 양식을 내려받은 사유도 조사하나요?", []],
+  ["상담원이 개인정보가 포함되지 않은 양식을 대량 내려받으면 이유를 조사하나요?", []],
+  ["상담원이 개인정보가 없던 양식에 고객 명단을 채운 뒤 다운로드한 내역도 점검해야 하나요?", downloadBasis],
+  ["회원이 자신의 주문 내역을 다운로드한 이유까지 조사해야 하나요?", []],
+  ["상담원이 회원의 주문 내역을 다운로드한 이유까지 조사해야 하나요?", downloadBasis],
+  ["관리자가 상담원 명단을 다운로드한 사유를 확인해야 하나요?", downloadBasis],
+  ["상담원이 개인정보 처리방침을 다운로드한 사유를 확인해야 하나요?", []],
+  ["직원이 회원 이메일 주소를 다운로드한 사유를 점검하나요?", downloadBasis],
+  ["개인정보처리시스템에서 개인정보가 없는 빈 양식을 다운로드한 사유도 점검해야 하나요?", []],
+  ["직원이 개인정보를 내려받은 경우 후속 조치 절차를 어떻게 정하나요?", downloadBasis],
+] as const)("개인정보 다운로드 점검 · %s", (query, expected) => expect(matchBasis(query)).toEqual(expected))
+
 // 개인정보위 안전성 확보조치 기준 안내서(2026.11) 102쪽, 고시 제10조제3항
 const mediaBasis = ["privacy", "privacyDecree", "physical"]
 test.each([

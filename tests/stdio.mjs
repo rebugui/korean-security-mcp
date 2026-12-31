@@ -44,6 +44,13 @@ const updates = [
   ["개인정보를 처리하지 않는 전시용 PC의 보안 업데이트를 미뤄도 되나요?", "보류"],
   ["개인정보를 처리하는 업무용 PC의 보안 업데이트를 미뤄도 되나요?", "방지"],
 ]
+// 개인정보위 안전성 확보조치 기준 안내서 94~95쪽, 고시 제8조제2항
+const downloads = [
+  ["상담원이 고객 정보를 다운로드한 경우 사후조치 절차를 정해야 하나요?", "기록"],
+  ["상담원이 공개 상품 목록을 다운로드한 경우 사후조치 절차를 정해야 하나요?", "보류"],
+  ["상담원이 고객 정보를 다운로드한 경우 사유를 확인해야 하나요?", "기록"],
+  ["상담원이 공개 상품 목록을 다운로드한 경우 사유를 확인해야 하나요?", "보류"],
+]
 const db = process.argv[2]
 const entry = process.argv[3] ?? "build/index.js"
 const httpClient = new Client({ name: "ksec-http-compare", version: "1" })
@@ -90,7 +97,7 @@ try {
   const documents = new Set()
   const saved = new Set()
   const questions = cases.map(([, id, topic, labels]) => [id, topic, labels])
-  for (const [topic, label] of [...transfers, ...updates]) questions.push([topic, topic, label])
+  for (const [topic, label] of [...transfers, ...updates, ...downloads]) questions.push([topic, topic, label])
   for (const [id, topic, labels] of questions) {
     const request = { name: "security_basis", arguments: { topic, include_text: true } }
     const result = await client.callTool(request)

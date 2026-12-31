@@ -88,7 +88,7 @@ function concernsMalware(q: string) {
   return mentionsPersonalData(remaining)
 }
 
-function mediaHasPersonalData(q: string) {
+function hasPersonalContents(q: string) {
   // 부정된 자료만 제외한다. 새로 복사한 명단이나 다른 매체의 자료는 남긴다.
   const data = /(?:(?:고객|회원|환자|직원|학생|가입자)의?)?(?:개인정보|명단|연락처|정보)[이가을를은는]?/g
   const absent = /^(?:전혀|하나도)?(?:없는|없음|없던|없고|없이|(?:담|담기|저장하|저장되|포함하|포함되|들어있)지않)/
@@ -97,9 +97,16 @@ function mediaHasPersonalData(q: string) {
     const state = q.slice(offset + item.length)
     return absent.test(state) || removed.test(state) ? " " : item
   })
-  // 빈 매체의 반출자나 수신자는 매체에 들어 있는 정보가 아니다.
-  const roles = /(?:상담원|고객|회원|환자|가입자|학생)(?:이(?!름)|가|은|는|에게|한테)/g
+  // 자료를 주고받는 사람은 자료의 내용과 구분한다.
+  const roles = /(?:상담원|고객|회원|환자|가입자|학생)(?:이(?!름|메일|력)|가|은|는|에게|한테)/g
   return mentionsPersonalData(contents.replace(roles, " "))
+}
+
+function concernsDownload(q: string) {
+  if (!/다운로드|내려받/.test(q) || !/사유|점검|조사|대량|이유|내역|(?:사후|후속)조치|사후처리절차|내부관리계획/.test(q)) return false
+  // 직함이나 근무 부서만으로 내려받은 자료에 개인정보가 있다고 추정하지 않는다.
+  const context = /개인정보(?:처리시스템|처리방침)|고객센터|(?:개인정보취급자|개인정보처리자|개인정보보호책임자|상담원)(?!의?(?:명단|이름|이메일|연락처|전화번호|인적사항))/g
+  return hasPersonalContents(q.replace(context, " "))
 }
 
 export function matchBasis(topic: string): Key[] {
@@ -126,13 +133,12 @@ export function matchBasis(topic: string): Key[] {
 
   const personal = mentionsPersonalData(q) &&
     !/개인정보[가를는]?(?:전혀|하나도)?(?:없는|없음|포함하지않|들어있지않)/.test(q)
-  const logs = !ownActivity(q) && (/접속기록|로그보관/.test(q) || (personal &&
-    (/열어봤|작업을기록|누가언제|(?:조회|열람|열어[본보봐]|접속|수정|검색|변경).{0,6}(?:기록|이력|흔적|내역|로그)/.test(q) ||
-     (/다운로드|내려받/.test(q) && /사유|점검|조사|대량|이유|내역/.test(q)))))
+  const logs = !ownActivity(q) && (/접속기록|로그보관/.test(q) || concernsDownload(q) ||
+    (personal && /열어봤|작업을기록|누가언제|(?:조회|열람|열어[본보봐]|접속|수정|검색|변경).{0,6}(?:기록|이력|흔적|내역|로그)/.test(q)))
   const malware = concernsMalware(q)
   const media = /외장(?:형)?(?:하드|ssd)|저장매체|usb|이동식디스크|보조기억장치/.test(q)
   const transfer = media && /반출|반입|밖으로|가져가|가져갈/.test(q)
-  const physical = /물리적안전조치/.test(q) || (transfer && mediaHasPersonalData(q)) || (personal && (
+  const physical = /물리적안전조치/.test(q) || (transfer && hasPersonalContents(q)) || (personal && (
     /출입통제|출입관리/.test(q) ||
     (media && !transfer && /통제|도난|보안|분실|잠금|보관/.test(q)) ||
     (/서류|신청서|출력물|문서|계약서|인쇄물/.test(q) && /금고|캐비닛|책상|선반|서랍|잠금|시건|열쇠/.test(q)) ||
