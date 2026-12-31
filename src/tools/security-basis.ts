@@ -105,6 +105,21 @@ function hasPersonalContents(q: string) {
 // 직함이나 근무 부서만으로 자료에 개인정보가 있다고 추정하지 않는다.
 const dataContext = /개인정보(?:처리시스템|처리방침)|고객센터|(?:개인정보취급자|개인정보처리자|개인정보보호책임자|상담원)(?!의?(?:명단|이름|이메일|연락처|전화번호|인적사항))/g
 
+// 제10조제1항의 출입 대상은 개인정보를 따로 보관하는 장소다.
+function storageAccess(q: string): "room" | "general" | undefined {
+  const room = /전산실|자료실|문서고|서버실|기록실|서고|보관실|보관장소|별도(?:의)?장소/.test(q)
+  const entry = /들어(?!있)|출입(?!대장)|방문|입실|드나들/.test(q)
+  const control = /출입통제|출입관리/.test(q)
+  if (!(room && entry) && !control && !q.includes("출입을통제")) return
+
+  // 보관하지 않는 자료만 지워 다른 자료를 함께 보관하는 경우를 남긴다.
+  const contents = q.replace(dataContext, " ")
+    .replace(/(?:고객|회원|학생|환자)용/g, " ")
+    .replace(/(?:(?:고객|회원|환자|직원|학생|가입자)의?)?(?:개인정보|정보|명단|연락처|인사기록|진료기록)[이가을를은는]?(?:전혀|따로|별도로)?(?:보관|저장)(?:(?:하|되)지않|안하)/g, " ")
+  if (!hasPersonalContents(contents) && !/인사기록|진료기록/.test(contents)) return
+  return room || control ? "room" : "general"
+}
+
 // 제10조제2항은 서류에 실제로 적힌 정보를 기준으로 한다.
 function paperStorage(q: string) {
   if (!/서류|신청서|출력물|문서|계약서|인쇄물|명단|대장|명부|이력서/.test(q)) return undefined
@@ -157,12 +172,11 @@ export function matchBasis(topic: string): Key[] {
   const media = /외장(?:형)?(?:하드|ssd)|저장매체|usb|이동식디스크|보조기억장치/.test(q)
   const transfer = media && /반출|반입|밖으로|가져가|가져갈/.test(q)
   const paper = paperStorage(q)
-  const physical = paper || /물리적안전조치/.test(q) || (transfer && hasPersonalContents(q)) || (personal && (
-    /출입통제|출입관리/.test(q) ||
-    (media && !transfer && /통제|도난|보안|분실|잠금|보관/.test(q)) ||
-    (/전산실|자료보관실|문서고|서버실/.test(q) && /들어|출입|방문|입실/.test(q))))
-  const privacy = /안전조치|안전성확보|내부관리계획/.test(q) || (personal &&
-    ((paper === undefined && /잠금/.test(q)) || /보호|암호화|보안대책|원격|볼수없게|접근통제|출입을통제|방화벽/.test(q) ||
+  const entry = storageAccess(q)
+  const physical = paper || /물리적안전조치/.test(q) || (transfer && hasPersonalContents(q)) ||
+    entry === "room" || (personal && media && !transfer && /통제|도난|보안|분실|잠금|보관/.test(q))
+  const privacy = entry === "general" || /안전조치|안전성확보|내부관리계획/.test(q) || (personal &&
+    ((paper === undefined && /잠금/.test(q)) || /보호|암호화|보안대책|원격|볼수없게|접근통제|방화벽/.test(q) ||
     (/재해|재난|장애|백업/.test(q) && /복구|대비/.test(q))))
   if (privacy || logs || malware || physical) result.push("privacy", "privacyDecree")
   if (logs) result.push("logs")

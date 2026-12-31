@@ -58,6 +58,13 @@ const papers = [
   ["고객 연락처가 적힌 종이 명단은 퇴근할 때 서랍에 넣고 잠가야 하나요?", "물리"],
   ["공개 상품 가격만 적힌 종이 명단은 퇴근할 때 서랍에 넣고 잠가야 하나요?", "보류"],
 ]
+// 개인정보위 안전성 확보조치 기준 안내서 100~101쪽, 고시 제10조제1항
+const storageAccess = [
+  ["고객 신청서를 따로 보관하는 문서고에 외부인이 출입할 때 절차가 필요한가요?", "물리"],
+  ["공개 홍보물만 보관하는 문서고에 외부인이 출입할 때 절차가 필요한가요?", "보류"],
+  ["회원 연락처가 적힌 명단을 따로 보관하는 기록실에 청소 직원이 들어가도 되나요?", "물리"],
+  ["개인정보를 보관하지 않는 전산실도 출입통제 절차를 마련해야 하나요?", "보류"],
+]
 const db = process.argv[2]
 const entry = process.argv[3] ?? "build/index.js"
 const httpClient = new Client({ name: "ksec-http-compare", version: "1" })
@@ -104,7 +111,7 @@ try {
   const documents = new Set()
   const saved = new Set()
   const questions = cases.map(([, id, topic, labels]) => [id, topic, labels])
-  for (const [topic, label] of [...transfers, ...updates, ...downloads, ...papers]) questions.push([topic, topic, label])
+  for (const [topic, label] of [...transfers, ...updates, ...downloads, ...papers, ...storageAccess]) questions.push([topic, topic, label])
   for (const [id, topic, labels] of questions) {
     const request = { name: "security_basis", arguments: { topic, include_text: true } }
     const result = await client.callTool(request)
