@@ -1,0 +1,115 @@
+import { z } from "zod"
+import type { McpTool } from "../lib/types.js"
+import { readArticle } from "../lib/security-store.js"
+import { references as law } from "./security-catalog.js"
+
+type Key = keyof typeof law
+const norm = (s: string) => s.toLowerCase().replace(/\s+/g, "")
+const keys = Object.keys(law) as Key[]
+const aliases = new Map([
+  ["개보법", law.privacy.title], ["pipa", law.privacy.title],
+  ["망법", law.permission.title], ["통신망법", law.permission.title],
+  ["정보통신망법", law.permission.title], ["위치정보법", law.location.title],
+  ["안전성확보조치기준", law.logs.title],
+])
+
+function byTitle(name: string): Key[] {
+  const base = name.replace(/시행령$/, "")
+  const title = norm(aliases.get(base) ?? base) + name.slice(base.length)
+  return keys.filter(k => norm(law[k].title) === title)
+}
+
+// Preserve word boundaries: "가상통신망법" is not the alias "통신망법".
+function citation(topic: string): Key[] | undefined {
+  const refs = [...topic.matchAll(/(?:제\s*)?(\d+\s*조(?!원(?!문))(?:\s*의\s*\d+)?)/g)]
+  if (!refs.length) {
+    const exact = byTitle(norm(topic).replace(/[「」『』]/g, ""))
+    return exact.length ? exact : undefined
+  }
+  if (refs.length !== 1) return []
+  const prefix = topic.slice(0, refs[0].index).replace(/[「『]/g, " ").trim().replace(/[」』]$/, "")
+  const article = "제" + norm(refs[0][1])
+  for (const boundary of prefix.matchAll(/^|\s+/g)) {
+    const matches = byTitle(norm(prefix.slice(boundary.index! + boundary[0].length)))
+    if (matches.length) return matches.filter(k => law[k].article === article)
+  }
+  return []
+}
+
+function ownActivity(q: string) {
+  if (/(직원|상담원|관리자|담당자|취급자|운영자)(?!에게|한테)/.test(q)) return false
+  return /(?:회원|이용자|사용자|고객|환자|가입자|정보주체|제가|내가|본인)[이가은는의]?(?:직접)?(?:로그인|(?:본인(?!인증|확인|의?요청)|자기|자신).{0,18}(?:접속|열람|로그인|조회))|본인이(?:직접)?(?:접속|조회|열람)/.test(q)
+}
+
+export function matchBasis(topic: string): Key[] {
+  const q = norm(topic)
+  const direct = citation(topic)
+  if (direct) return direct
+  if (/시행령|시행규칙/.test(q)) return []
+  const result: Key[] = []
+  const device = /앱|스마트폰|휴대폰|단말|태블릿|스마트워치|모바일|안드로이드|ios/.test(q)
+  const general = /^모바일(관련법|보안)?$/.test(q)
+  let access = general || /앱권한|앱접근|카메라권한|접근권한/.test(q) ||
+    (device && (/권한|허용|허락|거부|팝업|카메라|사진첩|마이크|주소록|연락처|통화내역|문자메시지|음성입력|녹음장치|녹음기능|음성인식|음성녹음/.test(q) ||
+      (/문자|sms|파일|전화번호|캘린더|일정표/.test(q) && /읽|열람|가져오|불러|쓰기/.test(q))))
+  let location = general || /위치정보|위치수집|현재위치|실시간위치|위치를|좌표|이동경로|이동동선|뛴경로|gps/.test(q) ||
+    (/위도|경도/.test(q) && /수집|저장/.test(q)) ||
+    (/태그|비콘|단말|센서/.test(q) && /소지자|착용자|사람|이용자/.test(q) && /어디|어느|동선|소재/.test(q) && /추적|파악|수집|확인/.test(q))
+  if (/폴더위치|파일위치|수신감도|gps수신|gps안테나/.test(q) && !/개인위치|수집|권한/.test(q)) location = false
+  if (location && (/권한|팝업/.test(q) || (device && /허용|허락|거부/.test(q) && !/수집에?동의/.test(q)))) {
+    access = true
+    location = /수집|저장|전송|서버/.test(q)
+  }
+  if (access) result.push("permission", "permissionDecree")
+  if (location) result.push("location")
+
+  const personal = (/개인정보|고객|회원|환자|급여|주문자|상담원|가입자|계약자|주민등록번호|인사시스템|예금주|학생|학번|운전면허번호|인적사항|인사정보/.test(q) ||
+    (/(신청인|지원자|임직원)/.test(q) && /서류|명단|신상|이력서|정보/.test(q))) &&
+    !/개인정보[가를는]?(?:전혀|하나도)?(?:없는|없음|포함하지않|들어있지않)/.test(q)
+  const logs = !ownActivity(q) && (/접속기록|로그보관/.test(q) || (personal &&
+    (/열어봤|작업을기록|누가언제|(?:조회|열람|열어[본보봐]|접속|수정|검색|변경).{0,6}(?:기록|이력|흔적|내역|로그)/.test(q) ||
+     (/다운로드|내려받/.test(q) && /사유|점검|조사|대량|이유|내역/.test(q)))))
+  const malware = q === "악성프로그램방지" || (personal &&
+    /악성코드|악성프로그램|백신프로그램|보안패치|보안업데이트|보안소프트웨어|백신.{0,10}(?:갱신|업데이트|검사|설치|치료|최신)/.test(q))
+  const physical = /물리적안전조치/.test(q) || (personal && (
+    /출입통제|출입관리/.test(q) ||
+    (/외장(?:형)?(?:하드|ssd)|저장매체|usb|이동식디스크|보조기억장치/.test(q) && /반출|반입|통제|밖으로|도난|보안|분실|잠금|보관|가져가/.test(q)) ||
+    (/서류|신청서|출력물|문서|계약서|인쇄물/.test(q) && /금고|캐비닛|책상|선반|서랍|잠금|시건|열쇠/.test(q)) ||
+    (/전산실|자료보관실|문서고|서버실/.test(q) && /들어|출입|방문|입실/.test(q))))
+  const privacy = /안전조치|안전성확보|내부관리계획/.test(q) || (personal &&
+    (/보호|암호화|잠금|보안대책|원격|볼수없게|접근통제|출입을통제|방화벽/.test(q) ||
+    (/재해|재난|장애|백업/.test(q) && /복구|대비/.test(q))))
+  if (privacy || logs || malware || physical) result.push("privacy", "privacyDecree")
+  if (logs) result.push("logs")
+  if (malware) result.push("malware")
+  if (physical) result.push("physical")
+  return result
+}
+
+export function sourceURL({ title, kind, article }: typeof law[Key]): string {
+  const section = kind === "행정규칙" ? kind : "법령"
+  return "https://www.law.go.kr" + encodeURI("/" + section + "/" + norm(title) + "/" + article)
+}
+
+export const securityBasis: McpTool = {
+  name: "security_basis",
+  description: "질문이나 조문을 입력해 정보보호 근거 후보와 해설 자료를 찾습니다. 빈 결과는 근거 미확인입니다. 적용 시점과 예외는 공식 원문에서 확인하세요.",
+  schema: z.strictObject({
+    topic: z.string().trim().min(1).max(500).describe("예: 고객 정보가 담긴 외장 SSD를 반출해도 되나요?"),
+    include_text: z.boolean().optional().describe("지정한 오프라인 SQLite에서 저장 시점의 본문도 표시"),
+  }),
+  handler: async (_, { topic, include_text }: { topic: string, include_text?: boolean }) => {
+    const path = process.env.KSEC_DB || ""
+    const rows = []
+    for (const key of matchBasis(topic)) {
+      const entry = law[key]
+      const { title, article, subject } = entry
+      const url = sourceURL(entry)
+      const stored = include_text && path ? await readArticle(path, title, article, subject) : null
+      const status = stored ? "오프라인 저장본 · 갱신 이후 개정 여부는 원문 확인"
+        : include_text ? "저장된 본문 없음 · 공식 링크만 제공" : "참고 링크 · 적용 시점과 예외는 원문 확인"
+      rows.push({ ...entry, url, source: "법제처 국가법령정보센터", ...stored, status })
+    }
+    return { content: [{ type: "text", text: JSON.stringify(rows) }] }
+  },
+}
