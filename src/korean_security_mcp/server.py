@@ -12,7 +12,7 @@ from mcp.server.fastmcp import FastMCP
 
 from .catalog import (
     DETAILS, DOCUMENTS, LAWS, LOCATION, NETWORK, PRIVACY, RULE, RULES, SCOPES, TOPICS,
-    article_ref, intents, norm, ref, resolve, search,
+    article_ref, intents, norm, ref, resolve, safeguards, search,
 )
 from .parsing import _article_number, _date, _history_rows
 
@@ -75,10 +75,7 @@ def find_legal_basis(topic: str) -> list[dict]:
             details.append(DETAILS[0])
         if title == PRIVACY:
             details.append(DETAILS[1])
-            if any(k in q for k in ("악성코드", "악성프로그램", "백신프로그램")):
-                details.append(DETAILS[2])
-            if any(k in q for k in ("저장매체", "이동식디스크", "외장하드", "usb", "잠금", "반출", "출입", "보조기억장치")):
-                details.append(DETAILS[3])
+            details.extend(safeguards(q))
         rows.append(dict(ref(title, article), subject=subject, review_hint=checks[title],
                          related=[dict(ref(t, a), subject=s) for t, a, s in details]))
     return rows

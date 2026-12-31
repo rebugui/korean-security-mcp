@@ -11,6 +11,7 @@
 
 <p align="center">
   <a href="docs/usage.md">설치와 연결</a> ·
+  <a href="docs/QUESTIONS.md">실무 질문 32개</a> ·
   <a href="docs/SOURCES.md">법령 출처</a> ·
   <a href="docs/development.md">개발과 검증</a>
 </p>
