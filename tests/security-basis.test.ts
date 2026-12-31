@@ -24,6 +24,22 @@ test.each([
   ["공개 행사 일정만 담긴 외장 SSD를 다른 행사장에 반출해도 되나요?", []],
 ] as const)("범위 · %s", (query, expected) => expect(matchBasis(query)).toEqual(expected))
 
+// 개인정보위 안전성 확보조치 기준 안내서(2026.11) 91쪽, 고시 제8조
+test.each([
+  ["직원이 사내 포털에서 자신의 급여명세서를 조회한 접속기록도 보관해야 하나요?", []],
+  ["인사팀 직원이 다른 직원의 급여명세서를 조회한 접속기록도 보관해야 하나요?", ["privacy", "privacyDecree", "logs"]],
+  ["고객이 직접 자신의 배송지를 변경한 접속기록은 몇 년 보관하나요?", []],
+  ["고객센터 상담원이 고객 요청으로 배송지를 변경한 접속기록은 몇 년 보관하나요?", ["privacy", "privacyDecree", "logs"]],
+  ["고객이 자신의 주문 내역을 조회한 접속기록을 관리자가 점검해야 하나요?", []],
+  ["관리자가 고객의 주문 내역을 조회한 접속기록을 점검해야 하나요?", ["privacy", "privacyDecree", "logs"]],
+  ["상담원이 고객 본인의 정보를 조회한 접속기록은 얼마나 보관하나요?", ["privacy", "privacyDecree", "logs"]],
+  ["직원이 회원 본인의 연락처를 변경한 접속기록도 점검하나요?", ["privacy", "privacyDecree", "logs"]],
+  ["회원이 본인 계정으로 로그인한 접속기록을 관리자가 점검해야 하나요?", []],
+  ["고객이 마이페이지에서 자신의 배송지를 수정한 접속기록도 보관해야 하나요?", []],
+  ["상담원이 관리자 화면에서 고객의 배송지를 수정한 접속기록도 보관해야 하나요?", ["privacy", "privacyDecree", "logs"]],
+  ["인사 담당자가 급여 시스템에서 다른 직원의 급여명세서를 조회한 접속기록도 보관해야 하나요?", ["privacy", "privacyDecree", "logs"]],
+] as const)("접속기록의 행위자 · %s", (query, expected) => expect(matchBasis(query)).toEqual(expected))
+
 // Explicit citations from the previous server take priority over subject keywords.
 test.each([
   ["개인정보 보호법 제29조의 내용은?", ["privacy"]],
