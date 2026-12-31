@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-labelledby="title">
+  <title id="title">Korean Security MCP — 법전과 방패</title>
+  <g fill="#1049ed">
+    <path d="M28 10C71 8 116 29 128 59V65C104 42 66 26 28 26Z"/>
+    <path d="M125 72Q88 43 22 35Q14 34 14 43V130C14 178 62 215 125 246Z"/>
+  </g>
+  <g fill="#00bbaa">
+    <path d="M228 10C185 8 140 29 128 59V65C152 42 190 26 228 26Z"/>
+    <path d="M131 72Q168 43 234 35Q242 34 242 43V130C242 178 194 215 131 246Z"/>
+  </g>
+  <path fill="#ff4225" d="M195 42Q209 38.5 225 36.2V85L210 73 195 85Z"/>
+  <path fill="white" d="M79 81H108V121L149 81H187L132 135 184 188H145L108 151V188H79Z"/>
+</svg>

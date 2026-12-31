@@ -30,4 +30,4 @@ bypass-selection = true
 "ksec_snapshot.py" = "ksec_snapshot.py"
 
 [tool.hatch.build.targets.sdist]
-include = ["server.py", "ksec_snapshot.py", "ksec_http.py", "ksec_store.py", "README.md", "SOURCES.md", "pyproject.toml"]
+include = ["server.py", "ksec_snapshot.py", "ksec_http.py", "ksec_store.py", "README.md", "assets/logo.svg", "SOURCES.md", "pyproject.toml"]

@@ -1,6 +1,12 @@
-# Korean Security MCP
+<p align="center">
+  <img src="assets/logo.svg" width="120" height="120" alt="법전과 방패를 결합한 Korean Security MCP 로고">
+</p>
 
-국내 정보보안 실무 용어로 국가법령정보센터의 검토 대상 조문을 찾는 로컬 stdio 서버입니다. Python 3.12 이상과 uv를 사용합니다. 별도 DB나 모델이 필요 없습니다.
+<h1 align="center">Korean Security MCP</h1>
+
+<p align="center">한국 정보보안 실무 질문에서 법률·시행령·고시 원문까지</p>
+
+국내 정보보안 법령을 검색하고 관련 조문을 확인하는 MCP 서버입니다. Python 3.12 이상과 uv로 실행하며, 로컬 stdio와 HTTP 연결을 지원합니다.
 
 ## 키 없이 본문 읽기
 
