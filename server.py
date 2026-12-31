@@ -77,6 +77,18 @@ def article_ref(title, article):
     return row
 
 
+def is_self_access(q):
+    """직원이 본인 계정으로 업무를 보거나 회원 로그인 이력을 조회하는 경우는 남긴다."""
+    if re.search(r"(?:직원|상담원|관리자|담당자|취급자|운영자)(?!에게|한테)", q):
+        return False
+    subject = r"(?:회원|이용자|사용자|고객|환자|가입자|정보주체)[이가은는의]?"
+    actor = rf"(?:{subject}|제가|내가|본인이)"
+    own = r"(?:본인(?!인증|확인|의?요청)|자신|자기)"
+    return bool(re.search(rf"{actor}(?:직접)?로그인", q) or
+                re.search(r"본인이(?:직접)?(?:접속|조회|열람)", q) or
+                re.search(rf"{actor}(?:직접)?{own}.{{0,18}}(?:접속|로그인|조회|열람)", q))
+
+
 def intents(q):
     """질문에 나온 대상과 동작을 함께 확인해 검토할 법령을 좁힌다."""
     def has(*words):
@@ -113,7 +125,7 @@ def intents(q):
     audit = has("접속기록", "로그보관", "접속이력", "조회기록", "조회이력", "조회한이력",
                 "열어봤", "열람내역", "열람기록", "열람이력", "작업을기록", "다운로드사유", "누가언제")
     audit |= bool(re.search(r"(조회|열람|열어[본보봐]|접속|수정|검색|변경).{0,6}(기록|이력|흔적|내역|로그)", q))
-    if audit and (personal or has("접속기록", "로그보관")) and not has("이용자로그인", "회원로그인"):
+    if audit and (personal or has("접속기록", "로그보관")) and not is_self_access(q):
         result.update((PRIVACY, RULE))
     if has("안전조치", "안전성확보", "내부관리계획") or (personal and has(
             "보호", "암호화", "잠금", "보안대책", "원격", "볼수없게", "접근통제")):
@@ -164,7 +176,7 @@ def find_legal_basis(topic: str) -> list[dict]:
         NETWORK: "단말의 어떤 정보·기능에 접근하는지, 서비스에 필수인지 확인하세요.",
         LOCATION: "개인위치정보를 수집하는 주체와 목적을 확인하세요. 단말 권한과 별개입니다.",
         PRIVACY: "일반 안전조치 근거입니다. 세부 요건은 시행령과 고시를 별도로 확인하세요.",
-        RULE: "개인정보처리시스템 접속 주체와 보관 기간 예외를 원문에서 확인하세요.",
+        RULE: "제1항의 보관 대상에서 정보주체 본인은 제외됩니다. 개인정보처리시스템 접속 주체와 보관 기간 예외를 원문에서 확인하세요.",
     }
     rows = []
     q = norm(topic)

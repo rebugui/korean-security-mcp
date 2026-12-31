@@ -98,3 +98,23 @@ def test_scope(query, expected):
 ])
 def test_pm_followup(query, expected):
     assert {r["title"] for r in s.find_legal_basis(query)} == expected
+
+
+@pytest.mark.parametrize(("query", "expected"), [
+    ("회원이 자신의 계정에 로그인한 접속기록을 보관해야 하나요?", set()),
+    ("이용자가 로그인할 때 남는 접속 기록", set()),
+    ("고객 본인이 자신의 개인정보를 조회한 이력", set()),
+    ("환자가 본인 진료 내역을 열람한 기록", set()),
+    ("직원이 회원 로그인 이력을 열람한 기록", {s.PRIVACY, s.RULE}),
+    ("상담원이 이용자 로그인 내역을 조회한 기록", {s.PRIVACY, s.RULE}),
+    ("직원이 본인 계정으로 로그인해 고객 정보를 조회한 이력", {s.PRIVACY, s.RULE}),
+    ("회원이 제출한 서류 조회 기록", {s.PRIVACY, s.RULE}),
+    ("고객 내역 조회 기록", {s.PRIVACY, s.RULE}),
+    ("회원이 로그인한 접속기록을 관리자에게 요청할 수 있나요?", set()),
+    ("본인이 조회한 접속기록", set()),
+    ("회원 본인의 요청으로 주소를 조회한 기록", {s.PRIVACY, s.RULE}),
+])
+def test_access_record_actor(query, expected):
+    assert {r["title"] for r in s.find_legal_basis(query)} == expected
+    assert {r["title"] for r in s.search_security_law(query)} == expected & {s.PRIVACY}
+    assert {r["title"] for r in s.search_regulation(query)} == expected & {s.RULE}
