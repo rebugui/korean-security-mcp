@@ -26,7 +26,7 @@
 
 ## 빠른 시작
 
-Node.js 22.13 이상이 필요합니다. 키 없이 검색할 수 있습니다.
+Node.js 22.13 이상이 필요합니다. **실무 질문 검색과 저장본 조회는 키 없이** 사용할 수 있습니다. 실시간 법제처 조회에는 개인 인증키가 필요합니다.
 
 ```sh
 git clone https://github.com/rebugui/korean-security-mcp.git
