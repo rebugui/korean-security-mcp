@@ -1,5 +1,8 @@
 <p align="center">
-  <img src="assets/logo.svg" width="120" height="120" alt="법전과 방패를 결합한 Korean Security MCP 로고">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.svg">
+    <img src="assets/logo-light.svg" width="880" alt="Korean Security MCP">
+  </picture>
 </p>
 
 <h1 align="center">Korean Security MCP</h1>
