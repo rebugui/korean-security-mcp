@@ -140,25 +140,51 @@ def intents(q):
     return result
 
 
+# 문서명과 실무 키워드는 구분한다. "안전조치"만으로 법령명을 확정하지 않는다.
+NAMES = {
+    PRIVACY: ("개보법", "PIPA"),
+    NETWORK: ("정보통신망법", "통신망법", "망법"),
+    LOCATION: ("위치정보법",),
+    RULE: ("안전성 확보조치 기준",),
+}
+for parent in (NETWORK, PRIVACY):
+    NAMES[parent + " 시행령"] = tuple(a + " 시행령" for a in NAMES[parent])
+DOCUMENTS = {norm(name): title for title, aliases in NAMES.items() for name in (title, *aliases)}
+
+
 def search(query, catalog):
     q = norm(query)
+    if not q:
+        return []
+    # 등록되지 않은 하위 규정에 모법의 같은 조 번호를 붙이지 않는다.
+    if "시행규칙" in q:
+        return []
+    if "시행령" in q:
+        if catalog is not LAWS:
+            return []
+        if q == "시행령":
+            return [ref(t) for t in NAMES if t.endswith(" 시행령")]
+        matches = {title for name, title in DOCUMENTS.items() if name.endswith("시행령") and name in q}
+        return [ref(t) for t in NAMES if t in matches]
+    named = {title for name, title in DOCUMENTS.items() if name in q}
+    if named:
+        return [ref(t) for t in catalog if t in named]
     selected = intents(q)
+    subjects = {t for t, _, subject in TOPICS + DETAILS if norm(subject) in q}
     return [ref(t) for t, aliases in catalog.items()
-            if q and (t in selected or any(q in norm(a) for a in [t, *aliases]) or norm(t) in q or norm(aliases[0]) in q)]
+            if t in selected or t in subjects or any(q in norm(a) for a in [t, *aliases])]
 
 
 def resolve(name):
-    for title, aliases in LAWS.items():
-        if norm(name) in map(norm, [title, *aliases[:1]]):
-            return title
-    if norm(name) in ("망법", "통신망법"):
-        return NETWORK
-    raise ValueError("search_security_law 결과의 정식 법령명을 사용하세요.")
+    title = DOCUMENTS.get(norm(name))
+    if title in LAWS:
+        return title
+    raise ValueError("법률 이름을 확인하세요. 시행령과 고시의 실시간 조회는 지원하지 않습니다.")
 
 
 @mcp.tool()
 def search_security_law(query: str) -> list[dict]:
-    """국내 정보보안 법률을 이름·약칭·주제어로 로컬 검색한다."""
+    """국내 정보보안 법률과 등록 시행령을 이름·약칭·주제어로 로컬 검색한다."""
     return search(query, LAWS)
 
 
@@ -171,7 +197,19 @@ def search_regulation(query: str) -> list[dict]:
 @mcp.tool()
 def find_legal_basis(topic: str) -> list[dict]:
     """실무 용어에 연결된 검토 후보 조문을 반환한다. 적용 여부를 판정하지 않는다."""
-    selected = intents(norm(topic))
+    q = norm(topic)
+    citation = re.fullmatch(r"(.+?)제?([1-9][0-9]{0,3}조(?:의[1-9][0-9]?)?)(?:알려줘|조회|원문)?[?]?", q)
+    if citation:
+        instrument, number = citation.groups()
+        title = DOCUMENTS.get(instrument)
+        if (title, number) not in SCOPES:
+            return []
+        row = article_ref(title, number)
+        row["review_hint"] = "등록 조문과 일치합니다. 시행일과 적용 조건을 원문에서 확인하세요."
+        return [row]
+    if "시행령" in q or "시행규칙" in q:
+        return []
+    selected = intents(q)
     checks = {
         NETWORK: "단말의 어떤 정보·기능에 접근하는지, 서비스에 필수인지 확인하세요.",
         LOCATION: "개인위치정보를 수집하는 주체와 목적을 확인하세요. 단말 권한과 별개입니다.",
@@ -179,7 +217,6 @@ def find_legal_basis(topic: str) -> list[dict]:
         RULE: "제1항의 보관 대상에서 정보주체 본인은 제외됩니다. 개인정보처리시스템 접속 주체와 보관 기간 예외를 원문에서 확인하세요.",
     }
     rows = []
-    q = norm(topic)
     for title, article, subject in TOPICS:
         if title not in selected:
             continue
@@ -270,6 +307,7 @@ def _article_number(unit):
 @mcp.tool()
 def get_article(law: str, article: str) -> dict[str, Any]:
     """법률과 등록 시행령·고시 조문 링크 제공. LAW_OC 설정 시 법률만 공포일 기준 본문 조회."""
+    law = DOCUMENTS.get(norm(law), law)
     for name, label, _ in [*DETAILS, *TOPICS]:
         if name in LAWS or norm(law) != norm(name):
             continue

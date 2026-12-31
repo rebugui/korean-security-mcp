@@ -28,6 +28,13 @@ async def run(command):
                 detail = await call("get_article", law=item["title"], article=item["article"])
                 assert detail["url"] == item["url"]
                 assert detail["scope"] == item["scope"]
+        for alias, article in (("정보통신망법 시행령", "제9조의2"), ("개보법 시행령", "제30조")):
+            citation = f"{alias} {article}"
+            instruments = (await call("search_security_law", query=citation))["result"]
+            assert len(instruments) == 1 and instruments[0]["kind"] == "시행령"
+            detail = await call("get_article", law=instruments[0]["title"], article=article)
+            basis = (await call("find_legal_basis", topic=citation))["result"]
+            assert detail["kind"] == "시행령" and detail["url"] == basis[0]["url"]
         missing = await client.call_tool("check_amendments", {"law": law["title"]})
         assert missing.isError and "LAW_OC" in missing.content[0].text
         assert law["url"] in missing.content[0].text
