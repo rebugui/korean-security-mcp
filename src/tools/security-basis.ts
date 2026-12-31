@@ -62,6 +62,25 @@ function locationStages(q: string, permissionOnly: boolean): Key[] {
   return ["location"]
 }
 
+function mentionsPersonalData(q: string) {
+  return (/개인정보|고객|회원|환자|급여|주문자|상담원|가입자|계약자|주민등록번호|인사시스템|예금주|학생|학번|운전면허번호|인적사항|인사정보/.test(q) ||
+    (/(신청인|지원자|임직원)/.test(q) && /서류|명단|신상|이력서|정보/.test(q)))
+}
+
+function mediaHasPersonalData(q: string) {
+  // 부정된 자료만 제외한다. 새로 복사한 명단이나 다른 매체의 자료는 남긴다.
+  const data = /(?:(?:고객|회원|환자|직원|학생|가입자)의?)?(?:개인정보|명단|연락처|정보)[이가을를은는]?/g
+  const absent = /^(?:전혀|하나도)?(?:없는|없음|없던|없고|없이|(?:담|담기|저장하|저장되|포함하|포함되|들어있)지않)/
+  const removed = /^(?:모두|전부|완전히)(?:삭제한|삭제하고|지운|지우고)(?!줄|것같)/
+  const contents = q.replace(data, (item, offset) => {
+    const state = q.slice(offset + item.length)
+    return absent.test(state) || removed.test(state) ? " " : item
+  })
+  // 빈 매체의 반출자나 수신자는 매체에 들어 있는 정보가 아니다.
+  const roles = /(?:상담원|고객|회원|환자|가입자|학생)(?:이(?!름)|가|은|는|에게|한테)/g
+  return mentionsPersonalData(contents.replace(roles, " "))
+}
+
 export function matchBasis(topic: string): Key[] {
   const q = norm(topic)
   const direct = citation(topic)
@@ -84,17 +103,18 @@ export function matchBasis(topic: string): Key[] {
   if (access || (location && asksPermission)) result.push("permission", "permissionDecree")
   if (location) result.push(...locationStages(q, asksPermission))
 
-  const personal = (/개인정보|고객|회원|환자|급여|주문자|상담원|가입자|계약자|주민등록번호|인사시스템|예금주|학생|학번|운전면허번호|인적사항|인사정보/.test(q) ||
-    (/(신청인|지원자|임직원)/.test(q) && /서류|명단|신상|이력서|정보/.test(q))) &&
+  const personal = mentionsPersonalData(q) &&
     !/개인정보[가를는]?(?:전혀|하나도)?(?:없는|없음|포함하지않|들어있지않)/.test(q)
   const logs = !ownActivity(q) && (/접속기록|로그보관/.test(q) || (personal &&
     (/열어봤|작업을기록|누가언제|(?:조회|열람|열어[본보봐]|접속|수정|검색|변경).{0,6}(?:기록|이력|흔적|내역|로그)/.test(q) ||
      (/다운로드|내려받/.test(q) && /사유|점검|조사|대량|이유|내역/.test(q)))))
   const malware = q === "악성프로그램방지" || (personal &&
     /악성코드|악성프로그램|백신프로그램|보안패치|보안업데이트|보안소프트웨어|백신.{0,10}(?:갱신|업데이트|검사|설치|치료|최신)/.test(q))
-  const physical = /물리적안전조치/.test(q) || (personal && (
+  const media = /외장(?:형)?(?:하드|ssd)|저장매체|usb|이동식디스크|보조기억장치/.test(q)
+  const transfer = media && /반출|반입|밖으로|가져가|가져갈/.test(q)
+  const physical = /물리적안전조치/.test(q) || (transfer && mediaHasPersonalData(q)) || (personal && (
     /출입통제|출입관리/.test(q) ||
-    (/외장(?:형)?(?:하드|ssd)|저장매체|usb|이동식디스크|보조기억장치/.test(q) && /반출|반입|통제|밖으로|도난|보안|분실|잠금|보관|가져가/.test(q)) ||
+    (media && !transfer && /통제|도난|보안|분실|잠금|보관/.test(q)) ||
     (/서류|신청서|출력물|문서|계약서|인쇄물/.test(q) && /금고|캐비닛|책상|선반|서랍|잠금|시건|열쇠/.test(q)) ||
     (/전산실|자료보관실|문서고|서버실/.test(q) && /들어|출입|방문|입실/.test(q))))
   const privacy = /안전조치|안전성확보|내부관리계획/.test(q) || (personal &&

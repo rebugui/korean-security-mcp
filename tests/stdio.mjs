@@ -16,6 +16,13 @@ const table = readFileSync("docs/QUESTIONS.md", "utf8")
 const cases = [...table.matchAll(/^\| ([ALRMPXU]\d+) \| ([^|\n]+) \| ([^|\n]+) \| [^|\n]+ \|$/gm)]
 assert.equal(cases.length, 36)
 assert.equal(new Set(cases.map(row => row[1])).size, cases.length)
+// 개인정보위 안전성 확보조치 기준 안내서 102쪽, 고시 제10조제3항
+const transfers = [
+  ["고객 개인정보가 담긴 USB를 사무실 밖으로 가져가면 어떤 절차가 필요한가요?", "물리"],
+  ["고객 개인정보가 담기지 않은 USB를 사무실 밖으로 가져가면 어떤 절차가 필요한가요?", "보류"],
+  ["개인정보가 없는 USB로 고객 명단을 복사해 반출하면 어떤 절차가 필요한가요?", "물리"],
+  ["개인정보를 모두 삭제한 빈 USB도 반출 통제 대상인가요?", "보류"],
+]
 const db = process.argv[2]
 const client = new Client({ name: "ksec-integration", version: "1" })
 try {
@@ -38,7 +45,9 @@ try {
   }
   const documents = new Set()
   const saved = new Set()
-  for (const [, id, topic, labels] of cases) {
+  const questions = cases.map(([, id, topic, labels]) => [id, topic, labels])
+  for (const [topic, label] of transfers) questions.push([topic, topic, label])
+  for (const [id, topic, labels] of questions) {
     const result = await client.callTool({ name: "security_basis", arguments: { topic, include_text: true } })
     assert(!result.isError, id + result.content[0].text)
     const rows = JSON.parse(result.content[0].text)
@@ -64,7 +73,7 @@ try {
   }
   assert.equal(documents.size, 9)
   if (db) assert(saved.size === 8 || saved.size === 9)
-  console.log(`stdio OK · 5 tools, ${cases.length} questions, ${documents.size} links, ${saved.size} saved articles`)
+  console.log(`stdio OK · 5 tools, ${questions.length} questions, ${documents.size} links, ${saved.size} saved articles`)
 } finally {
   await client.close()
 }

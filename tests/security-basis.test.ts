@@ -40,6 +40,22 @@ test.each([
   ["인사 담당자가 급여 시스템에서 다른 직원의 급여명세서를 조회한 접속기록도 보관해야 하나요?", ["privacy", "privacyDecree", "logs"]],
 ] as const)("접속기록의 행위자 · %s", (query, expected) => expect(matchBasis(query)).toEqual(expected))
 
+// 개인정보위 안전성 확보조치 기준 안내서(2026.11) 102쪽, 고시 제10조제3항
+const mediaBasis = ["privacy", "privacyDecree", "physical"]
+test.each([
+  ["개인정보가 저장되지 않은 외장 SSD도 반입을 통제해야 하나요?", []],
+  ["개인정보가 저장된 외장 SSD도 반입을 통제해야 하나요?", mediaBasis],
+  ["개인정보가 없던 USB에 환자 명단을 저장한 뒤 반출할 때 절차가 필요한가요?", mediaBasis],
+  ["고객 명단을 모두 지운 빈 USB를 반출할 때도 통제해야 하나요?", []],
+  ["고객 명단을 일부만 삭제한 USB를 반출할 때도 통제해야 하나요?", mediaBasis],
+  ["개인정보가 없는 USB와 고객 명단이 든 외장하드를 함께 반출해도 되나요?", mediaBasis],
+  ["상담원이 개인정보가 없는 USB를 반출해도 되나요?", []],
+  ["개인정보가 없는 빈 USB를 고객에게 반출해도 되나요?", []],
+  ["고객 명단을 담지 않은 USB도 반출 통제 대상인가요?", []],
+  ["개인정보를 저장하지 않은 USB도 반출 통제 대상인가요?", []],
+  ["개인정보를 모두 삭제한 줄 알았지만 남아 있는 USB도 반출 통제 대상인가요?", mediaBasis],
+] as const)("반출입 시 매체의 내용 · %s", (query, expected) => expect(matchBasis(query)).toEqual(expected))
+
 // Explicit citations from the previous server take priority over subject keywords.
 test.each([
   ["개인정보 보호법 제29조의 내용은?", ["privacy"]],
