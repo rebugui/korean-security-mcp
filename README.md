@@ -42,3 +42,9 @@ uv run --locked server.py
 실시간 기능은 실험 단계입니다. [법제처 조문 조회](https://open.law.go.kr/LSO/openApi/guideResult.do?htmlName=lsNwJoListGuide) 및 [연혁 조회](https://open.law.go.kr/LSO/openApi/guideResult.do?htmlName=lsHstListGuide)의 인증값은 서버 프로세스 환경변수 LAW_OC로만 전달하세요. 이때 법제처로 인증값과 조회 대상 식별 정보가 전송됩니다. 공포일과 시행일은 다를 수 있습니다. 모의 XML 테스트 결과만으로 현행 조문이라고 판단하지 마세요.
 
 [제품 기획과 인수 기준](PRODUCT.md) · [팀 운영](TEAM.md)
+
+## 공식 페이지 표시 확인
+
+Chrome이 설치된 환경에서 `uv run --with playwright python verify_links.py`를 실행하면 등록 조문 4개의 국가법령정보센터 링크를 엽니다. 별도 클릭이나 스크롤 없이 문서명과 조문 제목이 화면에 표시되는지 검사합니다. 네트워크가 필요한 별도 검사이며 서버 실행 시 Playwright는 필요하지 않습니다.
+
+`find_legal_basis`의 `review_hint`는 조문별로 다음에 확인할 사항을 안내합니다. 예를 들어 안전조치 일반 조문만으로 개별 보안 수단의 세부 요건까지 판단할 수는 없습니다.

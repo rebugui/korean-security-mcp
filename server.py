@@ -53,8 +53,12 @@ def intents(q):
     permission = has("권한", "허용", "허락", "거부", "팝업")
     access = has(*(norm(k) for k in ACCESS_KEYS)) or (
         device and (permission or has("카메라", "사진첩", "마이크", "주소록", "연락처", "통화내역", "문자읽기", "문자메시지", "sms읽기")))
+    access |= device and has("문자", "sms") and has("읽", "열람", "가져오")
     location = has("위치정보", "위치수집", "현재위치", "실시간위치", "위치를", "좌표",
                    "이동경로", "뛴경로", "gps") or (has("위도", "경도") and has("수집", "저장", "좌표"))
+    # A tracking device plus a person's whereabouts, not a location word alone.
+    location |= (has("태그", "비콘", "단말", "센서") and has("소지자", "착용자", "사람", "이용자")
+                 and has("어디", "어느", "동선", "소재") and has("추적", "파악", "수집", "확인"))
     if location and permission:
         access = True
         location = has("수집", "저장", "서버", "전송")
@@ -65,13 +69,18 @@ def intents(q):
     if q in {"모바일", "모바일관련법", "모바일보안"}:
         result.update((NETWORK, LOCATION))
 
-    personal = has("개인정보", "고객", "회원", "환자", "급여", "주문자", "상담원", "주민등록번호", "인사시스템")
+    personal = has("개인정보", "고객", "회원", "환자", "급여", "주문자", "상담원", "가입자", "계약자", "주민등록번호", "인사시스템")
     audit = has("접속기록", "로그보관", "접속이력", "조회기록", "조회이력", "조회한이력",
                 "열어봤", "열람내역", "열람기록", "열람이력", "작업을기록", "다운로드사유", "누가언제")
+    audit |= bool(re.search(r"(조회|열람|열어[본보봐]|접속).{0,6}(기록|이력|흔적|내역|로그)", q))
     if audit and (personal or has("접속기록", "로그보관")) and not has("이용자로그인", "회원로그인"):
         result.update((PRIVACY, RULE))
     if has("안전조치", "안전성확보", "내부관리계획") or (personal and has(
             "보호", "암호화", "잠금", "보안대책", "원격", "볼수없게", "접근통제")):
+        result.add(PRIVACY)
+    if personal and (has("악성코드", "백신프로그램", "방화벽", "보안패치") or
+                     (has("외장하드", "저장매체", "usb", "백업") and
+                      has("반출", "통제", "밖으로", "이동", "보안"))):
         result.add(PRIVACY)
     return result
 
@@ -108,7 +117,14 @@ def search_regulation(query: str) -> list[dict]:
 def find_legal_basis(topic: str) -> list[dict]:
     """실무 용어에 연결된 검토 후보 조문을 반환한다. 적용 여부를 판정하지 않는다."""
     selected = intents(norm(topic))
-    return [dict(ref(t, a), subject=s) for t, a, s in TOPICS if t in selected]
+    checks = {
+        NETWORK: "단말의 어떤 정보·기능에 접근하는지, 서비스에 필수인지 확인하세요.",
+        LOCATION: "개인위치정보를 수집하는 주체와 목적을 확인하세요. 단말 권한과 별개입니다.",
+        PRIVACY: "일반 안전조치 근거입니다. 세부 요건은 시행령과 고시를 별도로 확인하세요.",
+        RULE: "개인정보처리시스템 접속 주체와 보관 기간 예외를 원문에서 확인하세요.",
+    }
+    return [dict(ref(t, a), subject=s, review_hint=checks[t])
+            for t, a, s in TOPICS if t in selected]
 
 
 def request(endpoint, target, **params):
